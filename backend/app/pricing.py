@@ -33,7 +33,7 @@ def _text(value, limit: int) -> str:
 
 
 PLOT_UNITS = {"m2": 1.0, "acre": 4046.8564224, "ha": 10000.0}
-LAND_USE = {"residential", "commercial", "agricultural", "industrial", "mixed"}
+LAND_USE = {"residential", "commercial", "agricultural", "industrial", "mixed", "other"}
 TENURE = {"gro", "ccro", "residential_licence", "village", "other"}
 LAND_CAT = {"general", "village", "reserved"}
 PLOT_DOCS = {
@@ -45,7 +45,11 @@ PLOT_DOCS = {
     "seller_id",
     "family_consent",
     "mtaa_letter",
+    "deed_plan",
+    "site_plan",
+    "subdivision",
 }
+PUBLIC_MAP_LABELS = {"survey_plan", "deed_plan", "site_plan", "subdivision", "other"}
 PROPERTY_TYPES = {"single", "master", "self", "house", "apartment"}
 HOME_CATEGORIES = {"rooms-houses", "chumba_nyumba"}
 SALE_TENURE = {"gro", "cro", "licence", "other"}
@@ -152,6 +156,59 @@ def _clean_plot(src: dict, price) -> dict:
     for key in ("surveyed", "electricity_nearby", "fenced"):
         if key in src:
             out[key] = bool(src.get(key))
+    for key, limit in (
+        ("shehia", 80),
+        ("beacons", 160),
+        ("entrance_note", 160),
+        ("facilities", 200),
+    ):
+        text = _text(src.get(key), limit)
+        if text:
+            out[key] = text
+    drainage = _choice(src.get("drainage"), {"none", "open", "covered", "unknown"})
+    if drainage:
+        out["drainage"] = drainage
+    maps = _public_maps(src.get("public_maps"))
+    if maps:
+        out["public_maps"] = maps
+    if src.get("review_requested") is True:
+        out["review_requested"] = True
+    return out
+
+
+def _public_maps(value) -> list[dict]:
+    if not isinstance(value, list):
+        return []
+    clean = []
+    for item in value[:6]:
+        if not isinstance(item, dict):
+            continue
+        label = _choice(item.get("label"), PUBLIC_MAP_LABELS)
+        url = _text(item.get("url"), 400)
+        if label and (url.startswith("https://") or url.startswith("http://")):
+            clean.append({"label": label, "url": url})
+    return clean
+
+
+def _clean_ramani(src: dict) -> dict:
+    if src.get("rights_confirmed") is not True:
+        raise ValueError("rights")
+    out: dict = {"rights_confirmed": True}
+    for key, allowed in (
+        ("service_kind", {"printed", "digital", "custom", "survey", "location", "other"}),
+        ("format", {"digital", "printed", "service"}),
+        ("delivery", {"pickup", "delivery", "on_site", "nationwide"}),
+    ):
+        picked = _choice(src.get(key), allowed)
+        if picked:
+            out[key] = picked
+    for key, limit in (("business_name", 80), ("service_area", 120), ("sample_note", 200)):
+        text = _text(src.get(key), limit)
+        if text:
+            out[key] = text
+    maps = _public_maps(src.get("public_maps"))
+    if maps:
+        out["public_maps"] = maps
     return out
 
 
@@ -277,6 +334,8 @@ def clean_fit(category: str, raw: dict | None, *, require_agent_fee: bool = True
         rules = _text(src.get("house_rules"), 400)
         if rules:
             out["house_rules"] = rules
+    elif category == "ramani":
+        out.update(_clean_ramani(src))
     elif category == "plots" or src.get("plot_size") or src.get("listing_type") in {"sale", "lease"}:
         out.update(_clean_plot(src, price))
     for key, limit in (
@@ -345,6 +404,11 @@ def quote_stay(category: str, price, fit: dict | None, stay: dict | None = None)
         return {"lines": lines, "due": due, "deposit": deposit, "total": due}
 
     if category in HOME_CATEGORIES and src.get("listing_type") == "sale":
+        push("price", amount)
+        due = sum(line["amount"] for line in lines)
+        return {"lines": lines, "due": due, "deposit": 0, "total": due}
+
+    if category == "ramani":
         push("price", amount)
         due = sum(line["amount"] for line in lines)
         return {"lines": lines, "due": due, "deposit": 0, "total": due}

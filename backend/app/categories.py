@@ -17,7 +17,7 @@ LEGACY_ROOMS = {
 SHOPS = "store_godown"
 LEGACY_SHOPS = {"frame", "frames", "fremu", "shop", "shops"}
 
-ALLOWED = {ROOMS, "apartment_airbnb", SHOPS, PLOTS, "vifaa"}
+ALLOWED = {ROOMS, "apartment_airbnb", SHOPS, PLOTS, "vifaa", "ramani"}
 
 
 def canonical_category(value: str | None) -> str:

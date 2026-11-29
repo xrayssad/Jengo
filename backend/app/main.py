@@ -43,7 +43,11 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 app = FastAPI(title="Jengo API", version="1.0.0")
 
+_LOCAL_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+for origin in _LOCAL_ORIGINS:
+    if origin not in origins:
+        origins.append(origin)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -1378,6 +1382,8 @@ def create_listing(body: ListingIn, user=Depends(current_user)):
     except ValueError as exc:
         if str(exc) == "agent_fee":
             raise HTTPException(status_code=400, detail="An agent must enter the agent fee") from exc
+        if str(exc) == "rights":
+            raise HTTPException(status_code=400, detail="Confirm you have the right to sell this map or provide this service") from exc
         raise
     now = datetime.now(timezone.utc).isoformat()
     fit["last_confirmed_at"] = now
