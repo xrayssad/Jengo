@@ -6507,3 +6507,131 @@ html[data-theme="dark"] .drawer-ico {
     animation: none;
   }
 }
+
+.photo-blank {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 12px 28px;
+  color: var(--primary);
+  background-color: var(--surface-2);
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 12px,
+    color-mix(in srgb, var(--primary) 8%, transparent) 12px 13px
+  );
+}
+
+.photo-blank-icon {
+  display: grid;
+  place-items: center;
+}
+
+.photo-blank-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.photo-blank-chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-blank-label {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.market-tile.is-large:not(.is-rail):not(.is-hero) .market-tile-media:has(.photo-blank),
+.home-settle .market-tile.is-large:not(.is-rail):not(.is-hero) .market-tile-media:has(.photo-blank) {
+  aspect-ratio: 16 / 9;
+}
+
+.market-tile.is-rail .photo-blank,
+.market-tile.is-large .photo-blank {
+  gap: 6px;
+  padding: 10px 10px 26px;
+}
+
+.photo-unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+}
+
+.photo-unavailable span {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.photo-blank.is-detail {
+  position: static;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+
+.detail-hero.is-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding: calc(72px + env(safe-area-inset-top)) 16px 18px;
+  background-color: var(--surface-2);
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 12px,
+    color-mix(in srgb, var(--primary) 8%, transparent) 12px 13px
+  );
+}
+
+.photo-add-btn,
+.photo-nudge {
+  display: inline-flex;
+  margin-top: 8px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.photo-add-btn {
+  margin-top: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+}
+
+.health-row .photo-nudge {
+  display: block;
+  margin-top: 4px;
+}

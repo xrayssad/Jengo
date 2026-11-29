@@ -15,7 +15,7 @@ export const REGIONS = [
   "Zanzibar",
 ] as const;
 
-export type SortKey = "new" | "price_asc" | "price_desc" | "views" | "featured" | "verified" | "price_sqm";
+export type SortKey = "new" | "price_asc" | "price_desc" | "views" | "featured" | "verified" | "price_sqm" | "photos";
 export type ViewMode = "grid" | "large";
 
 export const VIEW_KEY = "jengo_listing_view";
@@ -33,7 +33,7 @@ export type BrowsePersist = {
 
 export type NearPoint = { lat: number; lng: number };
 
-const SORTS = new Set<SortKey>(["new", "price_asc", "price_desc", "views", "featured", "verified", "price_sqm"]);
+const SORTS = new Set<SortKey>(["new", "price_asc", "price_desc", "views", "featured", "verified", "price_sqm", "photos"]);
 
 export function asView(value: unknown): ViewMode {
   return value === "grid" ? "grid" : "large";
@@ -268,8 +268,19 @@ export function anyFeatured(items: Listing[]): boolean {
   return items.some((item) => item.featured === true);
 }
 
-function withPhoto(item: Listing) {
+export function hasPhoto(item: Listing) {
   return (item.images || []).some(Boolean);
+}
+
+function uniqueListings(items: Listing[]) {
+  const seen = new Set<string>();
+  const out: Listing[] = [];
+  for (const item of items) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
 }
 
 function tie(a: Listing, b: Listing) {
@@ -278,16 +289,17 @@ function tie(a: Listing, b: Listing) {
 
 /** Featured flag when the API sends it; otherwise the newest listings that have a photo. */
 export function pickFeatured(items: Listing[], limit = 8): Listing[] {
-  const flagged = items.filter((item) => item.featured === true && withPhoto(item));
+  const pool = uniqueListings(items);
+  const flagged = pool.filter((item) => item.featured === true && hasPhoto(item));
   const source = flagged.length
     ? flagged.slice().sort((a, b) => createdAt(b) - createdAt(a) || tie(a, b))
-    : items.filter(withPhoto).sort((a, b) => createdAt(b) - createdAt(a) || tie(a, b));
+    : pool.filter(hasPhoto).sort((a, b) => createdAt(b) - createdAt(a) || tie(a, b));
   return source.slice(0, limit);
 }
 
 /** Newest photo listings. Pass `now` so the seven-day window is chosen after mount, not during prerender. */
 export function pickFresh(items: Listing[], limit = 8, now = 0): Listing[] {
-  const photos = items.filter(withPhoto);
+  const photos = uniqueListings(items).filter(hasPhoto);
   const recent = now ? photos.filter((item) => createdAt(item) >= now - 7 * 24 * 60 * 60 * 1000) : [];
   const source = recent.length >= 3 ? recent : photos;
   return source.slice().sort((a, b) => createdAt(b) - createdAt(a) || tie(a, b)).slice(0, limit);
@@ -306,6 +318,7 @@ export function sortListings(items: Listing[], sort: SortKey): Listing[] {
     if (sort === "views") return (viewCount(b) || 0) - (viewCount(a) || 0) || createdAt(b) - createdAt(a) || tie(a, b);
     if (sort === "featured") return Number(b.featured === true) - Number(a.featured === true) || createdAt(b) - createdAt(a) || tie(a, b);
     if (sort === "verified") return Number(sellerVerified(b)) - Number(sellerVerified(a)) || createdAt(b) - createdAt(a) || tie(a, b);
+    if (sort === "photos") return Number(hasPhoto(b)) - Number(hasPhoto(a)) || createdAt(b) - createdAt(a) || tie(a, b);
     const boost = VERIFIED_BOOST ? Number(sellerVerified(b)) - Number(sellerVerified(a)) : 0;
     return createdAt(b) - createdAt(a) || boost || tie(a, b);
   });

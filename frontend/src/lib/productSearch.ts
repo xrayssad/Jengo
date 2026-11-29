@@ -242,7 +242,6 @@ function scoreListing<T extends SearchListing>(
   if (base <= 0) return null;
   let score = base;
   if (verified(item)) score += 8;
-  if (item.images?.length) score += 6;
   const created = item.created_at ? Date.parse(item.created_at) : 0;
   if (created && opts.now - created < 14 * 24 * 60 * 60 * 1000) score += 4;
   const point = coordsOf(item);

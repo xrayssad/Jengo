@@ -191,6 +191,7 @@ export default function ProfilePage() {
                 <div>
                   <p>{t("profile.health")}</p>
                   <small>{t("profile.healthNote", { n: withPhoto, total: listings.length })}</small>
+                  {withPhoto < listings.length ? <small className="photo-nudge">{t("photo.nudge")}</small> : null}
                   <span className="health-bar"><i style={{ transform: `scaleX(${health / 100})` }} /></span>
                 </div>
                 <span className="see-all">{t("seeAll")} <i>›</i></span>

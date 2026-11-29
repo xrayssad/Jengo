@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MapPin } from "lucide-react";
 import { cachedImage, rememberImage } from "@/lib/imageCache";
 import { sizedImage } from "@/lib/images";
 import { useT } from "@/lib/i18n";
@@ -37,13 +36,11 @@ function watchPage() {
   window.addEventListener("pageshow", recheck);
 }
 
-function PhotoMiss({ detail = false }: { detail?: boolean }) {
+function PhotoUnavailable() {
   const t = useT();
   return (
-    <div className="photo-miss">
-      <div className="photo-miss-blur" aria-hidden />
-      <MapPin size={22} aria-hidden />
-      {detail ? <span>{t("photo.missing")}</span> : null}
+    <div className="photo-unavailable">
+      <span>{t("photo.missing")}</span>
     </div>
   );
 }
@@ -54,7 +51,6 @@ export default function ListingPhoto({
   priority = false,
   ratio,
   sizes = "(max-width: 900px) 92vw, 480px",
-  detail = false,
   fill = false,
 }: {
   src: string;
@@ -69,6 +65,7 @@ export default function ListingPhoto({
   const [attempt, setAttempt] = useState(src);
   const [plain, setPlain] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retried, setRetried] = useState(false);
   const sized = plain || attempt.startsWith("blob:") ? { src: attempt } : sizedImage(attempt, [480, 640]);
 
   useEffect(() => {
@@ -76,6 +73,7 @@ export default function ListingPhoto({
     setAttempt(src);
     setPlain(false);
     setFailed(false);
+    setRetried(false);
   }, [src]);
 
   useEffect(() => {
@@ -91,9 +89,8 @@ export default function ListingPhoto({
     };
   }, [src, attempt]);
 
-  if (!src || failed) {
-    return <PhotoMiss detail={detail} />;
-  }
+  if (!src) return null;
+  if (failed) return <PhotoUnavailable />;
 
   return (
     <img
@@ -119,9 +116,14 @@ export default function ListingPhoto({
         }
       }}
       onError={() => {
-        if (!plain && sized.src !== src) {
-          setPlain(true);
-          setAttempt(src);
+        if (!retried) {
+          setRetried(true);
+          if (!plain && sized.src !== src) {
+            setPlain(true);
+            setAttempt(src);
+            return;
+          }
+          setAttempt(bust(src));
           return;
         }
         void cachedImage(src).then((blobUrl) => {

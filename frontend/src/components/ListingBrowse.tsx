@@ -19,12 +19,11 @@ import {
   asView,
   blankRegion,
   hasCoords,
+  hasPhoto,
   inRegion,
   isSortKey,
   bedCount,
   nearListings,
-  pickFeatured,
-  pickFresh,
   pushRecentRegion,
   readBrowse,
   readView,
@@ -51,7 +50,7 @@ import { usePrefersReducedMotion } from "@/lib/motion";
 import ListingCard from "./ListingCard";
 import { ListingFeedSkeleton } from "./Skeletons";
 
-const SORT_KEYS: SortKey[] = ["new", "price_asc", "price_desc", "views", "featured", ...(VERIFIED_FIRST_SORT ? ["verified" as const] : [])];
+const SORT_KEYS: SortKey[] = ["new", "price_asc", "price_desc", "views", "featured", "photos", ...(VERIFIED_FIRST_SORT ? ["verified" as const] : [])];
 
 function amountOf(value: string) {
   const n = Number(String(value).replace(/[^\d.]/g, ""));
@@ -105,7 +104,6 @@ export default function ListingBrowse({
   onClear,
   onClearCategory,
   onQuery,
-  omitIds = [],
   midFeed = null,
   chrome = "page",
   deal = "",
@@ -126,7 +124,6 @@ export default function ListingBrowse({
   onClear?: () => void;
   onClearCategory?: () => void;
   onQuery?: (next: string) => void;
-  omitIds?: string[];
   midFeed?: ReactNode;
   chrome?: "home" | "page";
   deal?: "" | "rent" | "sale";
@@ -149,6 +146,7 @@ export default function ListingBrowse({
   const [fitFilters, setFitFilters] = useState<string[]>([]);
   const [plotRange, setPlotRange] = useState({ budget: "", sqmMin: "", sqmMax: "", sizeMin: "", sizeMax: "" });
   const [bedsMin, setBedsMin] = useState(0);
+  const [withPhotos, setWithPhotos] = useState(false);
   const [quick, setQuick] = useState<"" | "near" | "verified" | "free" | "beds">("");
   const fitConfig = categoryConfig(category);
   const plots = canonicalCategory(category) === "plots";
@@ -175,7 +173,6 @@ export default function ListingBrowse({
   const pullRef = useRef<HTMLDivElement>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pullDone, setPullDone] = useState(false);
-  const [freshAt, setFreshAt] = useState(0);
 
   const regions = useMemo(() => {
     const list = regionsFor(items);
@@ -443,6 +440,7 @@ export default function ListingBrowse({
       if (region === "near" && near) next = nearListings(next, near, nearNames);
       else if (!blankRegion(region) && region !== "near") next = next.filter((item) => inRegion(item, region));
       if (verifiedOnly) next = next.filter((item) => sellerVerified(item));
+      if (withPhotos) next = next.filter((item) => hasPhoto(item));
       if (bedsMin > 0) next = next.filter((item) => (bedCount(item) || 0) >= bedsMin);
       for (const key of fitFilters) next = next.filter((item) => fitOn(item, key));
       if (budget) next = next.filter((item) => Number(item.price) <= budget);
@@ -470,13 +468,13 @@ export default function ListingBrowse({
     const base = exact.length ? exact : related;
     const shown = sort === "new" ? base : sortListings(base, sort === "featured" && !featured ? "new" : sort);
     return { shown, related: exact.length ? related.slice(0, 6) : [], loose };
-  }, [items, ranked, region, near, nearNames, sort, featured, verifiedOnly, fitFilters, category, plotRange, bedsMin, deal]);
+  }, [items, ranked, region, near, nearNames, sort, featured, verifiedOnly, withPhotos, fitFilters, category, plotRange, bedsMin, deal]);
   const shown = narrowed.shown;
   const relatedShown = narrowed.related;
   const loose = narrowed.loose;
 
   const ranged = Object.values(plotRange).some((value) => amountOf(value) > 0);
-  const layoutFiltered = sort !== "new" || verifiedOnly || fitFilters.length > 0 || bedsMin > 0 || Boolean(queryText) || ranged || (categoryIsFilter && Boolean(canonicalCategory(category)));
+  const layoutFiltered = sort !== "new" || verifiedOnly || withPhotos || fitFilters.length > 0 || bedsMin > 0 || Boolean(queryText) || ranged || (categoryIsFilter && Boolean(canonicalCategory(category)));
   const resultsMode = chrome === "home" && homeMode({
     query: queryText,
     category: categoryIsFilter ? category : "",
@@ -484,20 +482,25 @@ export default function ListingBrowse({
     fits: fitFilters.length,
     beds: bedsMin,
     ranged,
+    photos: withPhotos,
     sort,
   }) === "results";
   const userFiltered = chrome === "home" ? resultsMode : !blankRegion(region) || layoutFiltered;
   const homeChrome = userFiltered;
-  const sectionIds = useMemo(() => {
-    if (chrome !== "home") return new Set(omitIds);
-    if (resultsMode) return new Set(pickFeatured(shown).slice(0, 6).map((item) => item.id));
-    const featuredIds = pickFeatured(shown).map((item) => item.id);
-    const fresh = pickFresh(shown, 8, freshAt);
-    const freshIds = (!blankRegion(region) ? fresh.length >= 1 : fresh.length >= 2) ? fresh.map((item) => item.id) : [];
-    return new Set([...featuredIds, ...freshIds]);
-  }, [chrome, omitIds, resultsMode, shown, freshAt, region]);
-  const pooled = shown.filter((item) => !sectionIds.has(item.id));
-  const feed = pooled;
+  const feed = useMemo(() => {
+    const seen = new Set<string>();
+    return shown.filter((item) => {
+      if (!item.id || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [shown]);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    if (feed.length !== shown.length) {
+      console.warn(`Jengo feed rendered ${feed.length} of ${shown.length} listings`);
+    }
+  }, [feed.length, shown.length]);
   const feedIds = useMemo(() => feed.map((item) => item.id), [feed]);
   const summaryLabel = region === "near"
     ? t("near")
@@ -536,9 +539,6 @@ export default function ListingBrowse({
   }, [path, userFiltered]);
 
   const showExtras = Boolean(beforeFeed) && !resultsMode;
-  useEffect(() => {
-    setFreshAt(Date.now());
-  }, []);
   useEffect(() => {
     if (!booted) return;
     if (!blankRegion(region) && region !== "near") pushRecentRegion(region);
@@ -637,6 +637,7 @@ export default function ListingBrowse({
     clearRegion();
     setSort("new");
     setVerifiedOnly(false);
+    setWithPhotos(false);
     setFitFilters([]);
     setPlotRange({ budget: "", sqmMin: "", sqmMax: "", sizeMin: "", sizeMax: "" });
   };
@@ -645,6 +646,7 @@ export default function ListingBrowse({
     if (chrome === "home") {
       setSort("new");
       setVerifiedOnly(false);
+      setWithPhotos(false);
       setFitFilters([]);
       setPlotRange({ budget: "", sqmMin: "", sqmMax: "", sizeMin: "", sizeMax: "" });
       setBedsMin(0);
@@ -753,6 +755,7 @@ export default function ListingBrowse({
     const onRestore = () => {
       setSort("new");
       setVerifiedOnly(false);
+      setWithPhotos(false);
       setFitFilters([]);
       setBedsMin(0);
       setPlotRange({ budget: "", sqmMin: "", sqmMax: "", sizeMin: "", sizeMax: "" });
@@ -882,7 +885,7 @@ export default function ListingBrowse({
       ) : null}
       {chrome === "home" && (resultsMode || !blankRegion(region)) ? (
         <div className="browse-summary">
-          <p>{`${shown.length} ${t("listings")}`}</p>
+          <p>{`${feed.length} ${t("listings")}`}</p>
           {placeName ? (
             <button type="button" onClick={() => pickRegion(region)}>{placeName}<X size={12} /></button>
           ) : null}
@@ -892,8 +895,8 @@ export default function ListingBrowse({
         <div className="browse-summary">
           <p>
             {queryText
-              ? `${t("search.results", { query: queryText })} - ${shown.length}`
-              : `${shown.length} ${t("listings")}`}
+              ? `${t("search.results", { query: queryText })} - ${feed.length}`
+              : `${feed.length} ${t("listings")}`}
           </p>
           {placeName ? (
             <button type="button" onClick={() => pickRegion(region)}>{placeName}<X size={12} /></button>
@@ -907,6 +910,7 @@ export default function ListingBrowse({
           {queryText ? <button type="button" onClick={() => onQuery?.("")}>{queryText}<X size={12} /></button> : null}
           {category ? <button type="button" onClick={() => onClearCategory?.()}>{tileCopy(category, lang).label}<X size={12} /></button> : null}
           {verifiedOnly ? <button type="button" onClick={() => setVerifiedOnly(false)}>{t("filter.verified")}<X size={12} /></button> : null}
+          {withPhotos ? <button type="button" onClick={() => setWithPhotos(false)}>{t("filter.photos")}<X size={12} /></button> : null}
           {fitFilters.map((key) => (
             <button key={key} type="button" onClick={() => setFitFilters((cur) => cur.filter((item) => item !== key))}>{t(`fit.filter.${key}`)}<X size={12} /></button>
           ))}
@@ -1001,7 +1005,7 @@ export default function ListingBrowse({
       <div className="browse-head">
         {showSummary ? <span /> : (
           <p className="browse-count-line">
-            <span className="browse-count">{shown.length}</span>
+            <span className="browse-count">{feed.length}</span>
             <span>{t("listings")}</span>
           </p>
         )}
@@ -1172,6 +1176,14 @@ export default function ListingBrowse({
             ))}
           </div>
         ) : null}
+        <button
+          type="button"
+          className={withPhotos ? "sheet-option is-on" : "sheet-option"}
+          aria-pressed={withPhotos}
+          onClick={() => setWithPhotos((on) => !on)}
+        >
+          {t("filter.photos")}
+        </button>
         {sorts.map((key) => (
           <button
             key={key}

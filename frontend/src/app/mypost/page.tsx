@@ -100,10 +100,14 @@ function JobPost({ item }: { item: Job }) {
   );
 }
 
+function photoLess(item: Listing) {
+  return !(item.images || []).some(Boolean);
+}
+
 function health(item: Listing, label: (key: string) => string) {
   const fit = readFit(item);
   const tips: string[] = [];
-  if ((item.images || []).length < photoMinimum(item.category)) tips.push(label("fit.health.photos"));
+  if (!photoLess(item) && (item.images || []).length < photoMinimum(item.category)) tips.push(label("fit.health.photos"));
   if (!fit.costs_confirmed) tips.push(label("fit.health.costs"));
   if (item.lat == null && !fit.landmark) tips.push(label("fit.health.pin"));
   if (fit.last_confirmed_at) {
@@ -253,6 +257,9 @@ export default function Page() {
                       <div>
                         {item.status ? <span className="status-chip">{t(`status.${item.status}`)}</span> : null}
                         <ListingCard item={item} eager={i < 2} delay={i < 8 ? i * 50 : -1} defer={i >= 6} />
+                        {photoLess(item) ? (
+                          <Link href="/weka-tangazo" className="photo-nudge">{t("photo.nudge")}</Link>
+                        ) : null}
                         {health(item, t).map((tip) => <p key={tip} className="fit-note">{tip}</p>)}
                       </div>
                     </SwipeRow>

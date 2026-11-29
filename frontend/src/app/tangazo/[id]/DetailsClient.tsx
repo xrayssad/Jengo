@@ -13,6 +13,7 @@ import {
   catLabel,
   catShort,
   fetchListing,
+  getAuthUser,
   formatPrice,
   needsLogin,
   peekListing,
@@ -39,6 +40,7 @@ import { canonicalCategory, dealOf } from "@/lib/categories.config";
 import SaveButton from "@/components/SaveButton";
 import SocialActions from "@/components/SocialActions";
 import PhotoGallery from "@/components/PhotoGallery";
+import PhotoBlank from "@/components/PhotoBlank";
 import PosterName from "@/components/PosterName";
 import ReportImpersonation from "@/components/ReportImpersonation";
 import { DetailSkeleton } from "@/components/Skeletons";
@@ -464,6 +466,7 @@ export default function DetailsClient({ id: routeId, overlay = false }: { id: st
       {!loading && item && !gone && (
         <>
           <div className="detail-hero-slot">
+            {(item.images || []).some(Boolean) ? (
             <ViewTransition name={vtName} share="listing-morph" default="none">
             <PhotoGallery
               key={id}
@@ -473,18 +476,17 @@ export default function DetailsClient({ id: routeId, overlay = false }: { id: st
                 const next = neighbor(dir);
                 if (next) go(next, dir);
               }}
-              fallback={
-                <div
-                  className="w-full flex items-center justify-center detail-hero-fallback"
-                  style={{ background: "var(--surface-2)" }}
-                >
-                  <span className="text-2xl font-semibold" style={{ color: "var(--primary)" }}>
-                    {catShort[item.category || ""] || "Jengo"}
-                  </span>
-                </div>
-              }
+              fallback={null}
             />
             </ViewTransition>
+            ) : (
+            <div className="detail-hero is-blank">
+              <PhotoBlank item={item} variant="detail" />
+              {item.owner_id && getAuthUser()?.user_id === item.owner_id ? (
+                <Link href="/weka-tangazo" className="btn-primary photo-add-btn">{t("photo.add")}</Link>
+              ) : null}
+            </div>
+            )}
             <button
               type="button"
               onClick={close}

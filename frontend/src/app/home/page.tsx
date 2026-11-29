@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import FreshRail from "@/components/FreshRail";
 import HeroCarousel from "@/components/HeroCarousel";
@@ -15,9 +15,8 @@ import CategoryGrid from "@/components/CategoryGrid";
 import ProductSearch from "@/components/ProductSearch";
 import { InboxLink, useInboxLive } from "@/components/MqttInbox";
 import { fetchListings, writeHomeListingsCache, type Listing } from "@/lib/api";
-import { pickFeatured, pickFresh } from "@/lib/browse";
-import { canonicalCategory, isFilterTile, tileCopy } from "@/lib/categories.config";
 import { regionsFor } from "@/lib/browse";
+import { canonicalCategory, isFilterTile, tileCopy } from "@/lib/categories.config";
 import { useI18n, useT } from "@/lib/i18n";
 import { useListings } from "@/lib/useListings";
 import { usePersistentScroll } from "@/lib/listSession";
@@ -268,14 +267,7 @@ export default function HomePage() {
   const clearPlace = () => {
     window.dispatchEvent(new CustomEvent("jengo-region", { detail: "" }));
   };
-  const started = useRef(Date.now());
   const source = query ? (pool?.length ? pool : items) : items;
-  const omitIds = useMemo(() => {
-    const featured = pickFeatured(source).map((item) => item.id);
-    const fresh = pickFresh(source, 8, started.current);
-    const freshIds = fresh.length >= 2 ? fresh.map((item) => item.id) : [];
-    return [...new Set([...featured, ...freshIds])];
-  }, [source]);
 
   return (
     <main className="home-settle min-h-screen">
@@ -362,7 +354,6 @@ export default function HomePage() {
           <ListingBrowse
             chrome="home"
             items={source}
-            omitIds={omitIds}
             loading={waiting}
             error={error}
             pending={pending}

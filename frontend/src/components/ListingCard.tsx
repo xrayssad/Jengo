@@ -15,6 +15,7 @@ import { useI18n } from "@/lib/i18n";
 import { freezeBrowse, useOpenListing, useReturnPulse } from "@/lib/listSession";
 import BottomSheet from "./BottomSheet";
 import ListingPhoto from "./ListingPhoto";
+import PhotoBlank from "./PhotoBlank";
 import SaveButton from "./SaveButton";
 import VerifiedBadge from "./VerifiedBadge";
 
@@ -85,6 +86,7 @@ export default function ListingCard({
   const stay = item.category === "apartment_airbnb";
   const plot = canonicalCategory(item.category) === "plots";
   const ratio: [number, number] = frame === "hero" ? [3, 4] : stay && !grid ? [4, 3] : [4, 5];
+  const blankVariant = frame === "rail" ? "rail" : grid ? "grid" : "large";
   const href = frame === "feed" ? `/tangazo/${item.id}` : `/tangazo/${item.id}?from=${frame}`;
   const openListing = () => {
     if (preview) return;
@@ -103,7 +105,11 @@ export default function ListingCard({
   const photo = (
     <div className="market-tile-media">
       <Link href={href} scroll={false} transitionTypes={["nav-forward"]} className="immerse-hit" aria-label={item.title} onClick={openListing}>
-        <ListingPhoto src={src} eager={eager} priority={priority} ratio={ratio} />
+        {src ? (
+          <ListingPhoto src={src} eager={eager} priority={priority} ratio={ratio} />
+        ) : (
+          <PhotoBlank item={item} variant={blankVariant} />
+        )}
       </Link>
       {frame === "hero" ? <div className="immerse-shade" aria-hidden /> : null}
       {frame === "hero" && kind ? (
