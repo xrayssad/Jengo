@@ -276,6 +276,12 @@ def decorate_listing(row: dict | None, owner: dict | None = None, *, lookup_owne
         raw_fit["last_confirmed_at"] = confirmed
     if item.get("category") == "rooms-houses" and not raw_fit.get("property_type") and raw_fit.get("room_type"):
         raw_fit["property_type"] = raw_fit.get("room_type")
+    for key in ("lat", "lng"):
+        if item.get(key) is None and raw_fit.get(key) is not None:
+            try:
+                item[key] = float(raw_fit.get(key))
+            except (TypeError, ValueError):
+                pass
     fit = public_fit(str(item.get("category") or ""), raw_fit)
     if not reveal_plot:
         fit.pop("plot_number", None)

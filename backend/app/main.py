@@ -262,14 +262,27 @@ class AwardIn(BaseModel):
     offer_id: str
 
 
+_MISSING_COL = re.compile(r"could not find the '([^']+)' column", re.IGNORECASE)
+
+
 def _save_row(table: str, row: dict, fallback: dict):
-    try:
-        return db().table(table).insert(row).execute()
-    except Exception as exc:
-        msg = str(exc).lower()
-        if "column" in msg or "pgrst204" in msg or "schema cache" in msg:
-            return db().table(table).insert(fallback).execute()
-        raise
+    """Insert a row, dropping columns PostgREST says are not in the table."""
+    current = dict(row)
+    for _ in range(16):
+        try:
+            return db().table(table).insert(current).execute()
+        except Exception as exc:
+            msg = str(exc)
+            match = _MISSING_COL.search(msg)
+            key = match.group(1) if match else ""
+            if key and key in current:
+                current.pop(key, None)
+                continue
+            low = msg.lower()
+            if ("column" in low or "pgrst204" in low or "schema cache" in low) and current != fallback:
+                return db().table(table).insert(fallback).execute()
+            raise
+    return db().table(table).insert(fallback).execute()
 
 
 def _client_key(request: Request) -> str:
@@ -1385,6 +1398,10 @@ def create_listing(body: ListingIn, user=Depends(current_user)):
         if str(exc) == "rights":
             raise HTTPException(status_code=400, detail="Confirm you have the right to sell this map or provide this service") from exc
         raise
+    if body.lat is not None:
+        fit["lat"] = round(float(body.lat), 6)
+    if body.lng is not None:
+        fit["lng"] = round(float(body.lng), 6)
     now = datetime.now(timezone.utc).isoformat()
     fit["last_confirmed_at"] = now
     meta["fit"] = fit

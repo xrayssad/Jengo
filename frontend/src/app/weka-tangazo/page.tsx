@@ -242,6 +242,7 @@ export default function WekaTangazoPage() {
   const [tried, setTried] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failNote, setFailNote] = useState("");
   const [done, setDone] = useState<Listing | null>(null);
   const [pool, setPool] = useState<Listing[]>([]);
   const [askDraft, setAskDraft] = useState(false);
@@ -681,6 +682,7 @@ export default function WekaTangazoPage() {
     lock.current = true;
     setLoading(true);
     setFailed(false);
+    setFailNote("");
     try {
       const isVifaa = category === "vifaa";
       const isPlot = category === "plots";
@@ -710,7 +712,9 @@ export default function WekaTangazoPage() {
       }
       setDone(created);
       queueInstallNudge("publish");
-    } catch {
+    } catch (err) {
+      const note = err instanceof Error ? err.message.trim() : "";
+      setFailNote(note && note !== "Failed to fetch" ? note : "");
       setFailed(true);
       lock.current = false;
     } finally {
@@ -737,6 +741,7 @@ export default function WekaTangazoPage() {
     setWhatsapp("");
     setSameWa(false);
     setFailed(false);
+    setFailNote("");
   };
 
   const score = Math.min(
@@ -1388,7 +1393,7 @@ export default function WekaTangazoPage() {
                 ))}
                 <p className="wizard-label" style={{ marginTop: 8 }}>{t("wizard.strength", { n: score })}</p>
                 <div className="wizard-meter" aria-hidden><span style={{ transform: `scaleX(${score / 100})` }} /></div>
-                {failed ? <p className="wizard-error" style={{ marginTop: 10 }}>{t("wizard.retry")}</p> : null}
+                {failed ? <p className="wizard-error" style={{ marginTop: 10 }}>{t("wizard.retry")}{failNote ? ` ${failNote}` : ""}</p> : null}
               </div>
             )}
           </div>
