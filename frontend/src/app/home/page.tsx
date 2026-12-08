@@ -280,7 +280,7 @@ export default function HomePage() {
         </h1>
         </div>
         <div className="home-search-stick">
-          <div className="home-loc-pill">
+          <div className={place ? "home-loc-pill has-place" : "home-loc-pill"}>
             <button type="button" className="home-loc-open" aria-label={place ? placeLabel : t("loc.aria")} onClick={() => setLocOpen(true)}>
               <MapPin size={16} aria-hidden />
               {place ? <span>{placeLabel}</span> : LOCATION_EMPTY_LABEL ? <span className="is-placeholder">{LOCATION_EMPTY_LABEL}</span> : null}
