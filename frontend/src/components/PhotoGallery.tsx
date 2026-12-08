@@ -89,7 +89,7 @@ export default function PhotoGallery({
         </button>
       </div>
       <div className="flex-1 flex items-center justify-center px-3 min-h-0">
-        <img src={photos[i]} alt="" className="max-w-full max-h-full object-contain" />
+        <img src={photos[i]} alt="" decoding="async" className="max-w-full max-h-full object-contain" />
       </div>
       {photos.length > 1 && (
         <div className="flex items-center justify-between px-4 py-4" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>

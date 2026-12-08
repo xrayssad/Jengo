@@ -7,7 +7,7 @@ export default function PromoBanner() {
   const t = useT();
   return (
     <Link href="/kazi" className="promo-banner">
-      <img src="/real/materials.jpg" alt="" width={800} height={340} />
+      <img src="/real/materials.jpg" alt="" width={800} height={340} loading="lazy" decoding="async" />
       <span className="immerse-shade" aria-hidden />
       <span className="promo-copy">
         <span className="promo-title">

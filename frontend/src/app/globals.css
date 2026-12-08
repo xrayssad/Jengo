@@ -282,8 +282,10 @@ h1, h2, h3 {
   font-weight: 600;
   transition: background var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
 }
-.btn-primary:hover {
-  background: color-mix(in srgb, var(--primary) 82%, #14170F);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    background: color-mix(in srgb, var(--primary) 82%, #14170F);
+  }
 }
 .btn-primary:active,
 .btn-secondary:active,
@@ -1378,10 +1380,12 @@ main:not(.reel-stage) {
 html.dark .drawer-gold a {
   color: var(--foam);
 }
-.drawer-gold a:hover {
-  background: rgba(var(--gold-rgb), 0.14);
-  border-color: rgba(var(--gold-rgb), 0.45);
-  color: var(--gold);
+@media (hover: hover) and (pointer: fine) {
+  .drawer-gold a:hover {
+    background: rgba(var(--gold-rgb), 0.14);
+    border-color: rgba(var(--gold-rgb), 0.45);
+    color: var(--gold);
+  }
 }
 .drawer-close {
   background: transparent;
@@ -1396,8 +1400,10 @@ html.dark .drawer-gold a {
 .estate-tile img {
   transition: transform 0.8s ease;
 }
-.estate-tile:hover img {
-  transform: scale(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .estate-tile:hover img {
+    transform: scale(1.05);
+  }
 }
 
 .input-chocolate {
@@ -2020,9 +2026,13 @@ html[data-theme="dark"] .search-overlay {
   cursor: pointer;
 }
 
-.search-option.is-on,
-.search-option:hover {
+.search-option.is-on {
   background: var(--surface);
+}
+@media (hover: hover) and (pointer: fine) {
+  .search-option:hover {
+    background: var(--surface);
+  }
 }
 
 .search-option > button:first-child {
@@ -6008,6 +6018,11 @@ html[data-home-bar="hide"] .browse-stack:has(.home-tab-row)::after {
 .card-copy {
   min-width: 0;
   padding: 10px 12px 12px;
+  cursor: pointer;
+}
+
+.card-price > span:first-child {
+  font-variant-numeric: tabular-nums;
 }
 
 .card-price {

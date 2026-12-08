@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
+import SheetSelect from "@/components/SheetSelect";
 import { useT } from "@/lib/i18n";
 import {
   decideVerification,
@@ -195,19 +196,14 @@ function Desk() {
               {t("review.type")}
             </label>
             <textarea className="input-chocolate w-full px-4 py-3 text-sm" rows={3} value={note} placeholder={t("review.note")} onChange={(event) => setNote(event.target.value)} />
-            <select className="input-chocolate w-full px-4 py-3 text-sm" value={reason} onChange={(event) => setReason(event.target.value)}>
-              {REASONS.map((item) => <option key={item} value={item}>{t(`verify.reason.${item}`)}</option>)}
-            </select>
+            <SheetSelect className="input-chocolate w-full px-4 py-3 text-sm" title={t("review.reason")} value={reason} options={REASONS.map((item) => ({ value: item, label: t(`verify.reason.${item}`) }))} onChange={setReason} />
             <div className="flex gap-2">
               <button type="button" className="btn-primary flex-1" disabled={!canApprove || busy || detail.request.status !== "pending"} onClick={() => void decide("approve")}>{t("review.approve")}</button>
               <button type="button" className="btn-secondary flex-1" disabled={busy || note.trim().length < 3 || detail.request.status !== "pending"} onClick={() => void decide("reject")}>{t("review.reject")}</button>
             </div>
             <div className="sheet p-4 space-y-3">
               <p className="text-sm font-semibold">{t("review.grant")}</p>
-              <select className="input-chocolate w-full px-4 py-3 text-sm" value={grantKind} onChange={(event) => setGrantKind(event.target.value === "business" ? "business" : "individual")}>
-                <option value="individual">{t("verify.individual")}</option>
-                <option value="business">{t("verify.business")}</option>
-              </select>
+              <SheetSelect className="input-chocolate w-full px-4 py-3 text-sm" title={t("review.grant")} value={grantKind} options={[{ value: "individual", label: t("verify.individual") }, { value: "business", label: t("verify.business") }]} onChange={(next) => setGrantKind(next === "business" ? "business" : "individual")} />
               <input className="input-chocolate w-full px-4 py-3 text-sm" value={grantNote} placeholder={t("review.note")} onChange={(event) => setGrantNote(event.target.value)} />
               <button type="button" className="btn-primary px-4" disabled={busy || grantNote.trim().length < 8} onClick={() => void grant()}>{t("review.grant")}</button>
             </div>

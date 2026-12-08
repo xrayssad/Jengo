@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
+import SheetSelect from "@/components/SheetSelect";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { faceVisible, prepImage, qualityHint } from "@/lib/docScan";
 import { useT } from "@/lib/i18n";
@@ -405,9 +406,7 @@ function Hakiki() {
         {step === "docs" ? (
           <section className="space-y-4">
             <label className="block text-sm font-semibold" htmlFor="verify-doc">{t("verify.legal")}</label>
-            <select id="verify-doc" className="input-chocolate w-full px-4 py-3 text-sm" value={doc} onChange={(event) => setDoc(event.target.value)}>
-              {docs.map((item) => <option key={item} value={item}>{t(`verify.doc.${item}`)}</option>)}
-            </select>
+            <SheetSelect id="verify-doc" className="input-chocolate w-full px-4 py-3 text-sm" title={t("verify.legal")} value={doc} options={docs.map((item) => ({ value: item, label: t(`verify.doc.${item}`) }))} onChange={setDoc} />
             <input className="input-chocolate w-full px-4 py-3 text-sm" value={legal} placeholder={t("verify.legal")} onChange={(event) => setLegal(event.target.value)} />
             <input className="input-chocolate w-full px-4 py-3 text-sm" value={number} placeholder={t("verify.number")} autoComplete="off" onChange={(event) => setNumber(event.target.value)} />
             <p className="text-xs" style={{ color: "var(--muted)" }}>{t("verify.numberHint")}</p>

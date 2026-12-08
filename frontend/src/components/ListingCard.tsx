@@ -94,6 +94,19 @@ export default function ListingCard({
     freezeBrowse(frame, ids, item.id);
   };
 
+  // The whole card opens the listing: a tap on the text below the photo reuses the photo's link,
+  // so the shared-element transition and list freeze behave exactly as a photo tap.
+  const tapCopy = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (preview) return;
+    const target = event.target as HTMLElement;
+    // Portaled overlays (the verified badge sheet) bubble React clicks through here; ignore them.
+    if (!event.currentTarget.contains(target)) return;
+    if (target.closest("button, a, input, label, [role='button'], [role='dialog']")) return;
+    if (window.getSelection()?.toString()) return;
+    const link = event.currentTarget.closest("article")?.querySelector<HTMLAnchorElement>(".immerse-hit");
+    link?.click();
+  };
+
   const fit = readFit(item);
   const marks = [
     fit.direct_owner ? "direct" : "",
@@ -158,7 +171,7 @@ export default function ListingCard({
         )}
       </div>
       {frame === "hero" ? null : (
-        <div className="card-copy">
+        <div className="card-copy" onClick={tapCopy}>
           <p className="card-price">
             <span>TSh {money}</span>
             {frame !== "rail" && dealOf(item) === "sale" && canonicalCategory(item.category) === "rooms-houses" ? <span className="card-rate">{t("deal.saleTag")}</span> : null}

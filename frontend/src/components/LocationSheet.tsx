@@ -45,6 +45,7 @@ export default function LocationSheet({
   return (
     <BottomSheet
       open={open}
+      expandable
       title={t("loc.choose")}
       onClose={() => {
         setQuery("");
