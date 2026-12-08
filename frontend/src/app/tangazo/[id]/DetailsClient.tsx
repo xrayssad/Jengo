@@ -35,7 +35,6 @@ import AmenityRow from "@/components/AmenityRow";
 const ListingMap = dynamic(() => import("@/components/ListingMap"), { ssr: false });
 import ListingFacts, { shareText } from "@/components/ListingFacts";
 import PlotDetail, { HomeSaleDetail } from "@/components/PlotDetail";
-import PriceBreakdown from "@/components/PriceBreakdown";
 import { canonicalCategory, dealOf } from "@/lib/categories.config";
 import SaveButton from "@/components/SaveButton";
 import SocialActions from "@/components/SocialActions";
@@ -597,7 +596,6 @@ export default function DetailsClient({ id: routeId, overlay = false }: { id: st
             <ListingMap item={item} />
             {canonicalCategory(item.category) === "plots" ? <PlotDetail item={item} /> : null}
             {canonicalCategory(item.category) === "rooms-houses" && dealOf(item) === "sale" ? <HomeSaleDetail item={item} /> : null}
-            {canonicalCategory(item.category) === "rooms-houses" && dealOf(item) !== "sale" ? <PriceBreakdown item={item} /> : null}
             <div className="seller-card">
               <PosterName item={item} />
             </div>

@@ -2269,7 +2269,7 @@ html[data-theme="dark"] .search-overlay {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(247, 242, 234, 0.9);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   border: 0;
   box-shadow: none;
   backdrop-filter: none;
@@ -5046,6 +5046,10 @@ html[data-lite="1"] .wizard-pane {
   margin-top: 12px;
 }
 
+.fit-block > .btn-secondary {
+  margin-top: 8px;
+}
+
 .fit-line,
 .fit-compact {
   display: flex;
@@ -5084,7 +5088,8 @@ html[data-lite="1"] .wizard-pane {
 
 .fit-actions .btn-secondary,
 .fit-actions .btn-primary,
-.fit-form .btn-primary {
+.fit-form .btn-primary,
+.fit-block > .btn-secondary {
   min-height: 48px;
   padding: 0 16px;
   display: inline-flex;
@@ -5901,7 +5906,8 @@ html[data-home-bar="show"][data-home-stick="1"] .home-settle .home-search {
 
 html[data-home-bar="hide"] .home-search-stick {
   top: 0;
-  max-height: 96px;
+  height: var(--home-stick-h);
+  max-height: var(--home-stick-h);
   padding-top: 8px;
   padding-bottom: 8px;
   overflow: hidden;
@@ -5914,7 +5920,7 @@ html[data-home-bar="hide"] .home-settle .home-search {
 
 html[data-home-bar="hide"] .home-tab-row {
   position: fixed;
-  top: 96px;
+  top: var(--home-stick-h);
   left: 0;
   right: 0;
   z-index: 34;
@@ -6649,4 +6655,134 @@ html[data-theme="dark"] .drawer-ico {
 .health-row .photo-nudge {
   display: block;
   margin-top: 4px;
+}
+
+/* Location and search share one row: a compact native search bar (stack stays far under 96px). */
+:root {
+  --home-stick-h: 61px;
+}
+
+.home-search-stick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.home-search-stick > .home-loc-pill {
+  flex: none;
+  max-width: 42%;
+  margin: 0;
+  min-height: 48px;
+  box-shadow: var(--shadow-quiet);
+}
+
+.home-search-stick > .home-loc-pill .home-loc-open {
+  min-height: 48px;
+}
+
+.home-search-stick > .home-search-row {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-home-bar="hide"] .home-search-stick > .home-loc-pill,
+html[data-home-bar="hide"] .home-search-stick > .home-loc-pill .home-loc-open {
+  min-height: 44px;
+}
+
+/* Full-bleed featured block: keep its heading on the page gutter. */
+.hero-block > .home-section-title {
+  padding: 0 16px;
+  margin-bottom: 8px;
+}
+
+.home-search-open > svg {
+  flex: none;
+}
+
+/* With a place chosen the pill shows its clear button; the chevron would only squeeze the name. */
+.home-loc-pill:has(.home-loc-x) .home-loc-open > svg:last-child {
+  display: none;
+}
+
+/* Narrow grid cards: price steps down a size instead of clipping. */
+.card-copy {
+  container-type: inline-size;
+}
+
+.card-price > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 180px) {
+  .card-price {
+    flex-wrap: wrap;
+    row-gap: 0;
+    font-size: 15px;
+  }
+  .card-price > span {
+    white-space: nowrap;
+  }
+}
+
+/* Detail header: long prices and relative dates stay on one line on 360px screens. */
+.detail-price {
+  font-size: clamp(22px, 7vw, 28px);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-meta .time-pill {
+  white-space: nowrap;
+}
+
+/* Drawer guest actions: two even pills on the sage panel. */
+.drawer-guest {
+  flex-direction: row;
+}
+
+.drawer-guest > a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.drawer-guest > .btn-primary {
+  background: var(--nav-fg);
+  color: var(--nav);
+}
+
+.drawer-guest > .btn-secondary {
+  background: transparent;
+  border: 1px solid rgba(247, 242, 234, 0.45);
+  color: var(--nav-fg);
+}
+
+/* Appearance row: the three-way switch wraps under the label rather than clipping it. */
+.drawer-theme {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-block: 8px;
+}
+
+.drawer-theme .drawer-label {
+  flex: 1 0 auto;
+}
+
+.drawer-theme .lang-pair {
+  margin-left: auto;
+}
+
+/* Dark theme keeps the light heart bubble (--heart-bg); its icon needs the dark ink to stay visible. */
+html[data-theme="dark"] .heart-fab {
+  color: var(--bg);
 }
