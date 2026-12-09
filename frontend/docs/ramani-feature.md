@@ -37,7 +37,7 @@ Status: Phase A in progress. Everything is behind `PLANS_ENABLED` (backend) and
 - Home: a "Ramani" tile (ruler icon) is added only when the flag is on.
 
 ## Phases
-- Phase A (no payments): in progress.
+- Phase A (no payments): done, flag off. Screens reviewed at 360/390/430 px, light and dark.
 - Phase B (`PLANS_PURCHASE_ENABLED`): orders, licence certificate, signed delivery, refunds. Not started.
 - Phase C: reviews, boosts, BoQ-to-materials, duplicate-design checks.
 
@@ -58,3 +58,20 @@ Tests:
 cd backend && venv/bin/python -m unittest scripts.test_plans
 cd frontend && npm test
 ```
+
+## Deploy order
+1. Deploy the backend code. Install requirements (adds Pillow and pypdfium2).
+2. Run `backend/scripts/plans.sql` in the Supabase SQL editor (creates the tables and enables RLS).
+3. Create storage buckets `plan-previews` (public) and `plan-files` (private).
+4. Set backend `PLANS_ENABLED=true` and restart. Optional: `DUPLICATE_PREVIEW_CHECK=true`.
+5. Set frontend `NEXT_PUBLIC_PLANS_ENABLED=true` and rebuild.
+6. Make sure at least one admin (`profiles.role='admin'`) can open `/admin/plans`.
+
+## Known limits and remaining work
+- Phase B (purchases, `PLANS_PURCHASE_ENABLED`) and Phase C are not built.
+- Plan inquiries are stored and shown on the seller dashboard; contact goes by call or WhatsApp, not the in-app chat.
+- Request sketches upload to the public bucket through the designer image route.
+- View, save and inquiry counters use read-then-write and are not atomic.
+- The virus-scan hook accepts everything until a scanner is plugged in with `set_scanner`.
+- Rate limits are in memory, per process.
+- Legal texts in `src/lib/plans/copy.ts` need review by a lawyer, and the signer rules by AQRB/ERB.
