@@ -8,9 +8,15 @@ so nothing reaches the production database or storage.
 from __future__ import annotations
 
 import copy
+import hashlib
+import hmac
+import math
+import secrets
 import threading
+import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
 
 from app.plans import config as C
 
@@ -36,11 +42,28 @@ class Store:
     def delete(self, table: str, eq: dict) -> None:
         raise NotImplementedError
 
-    def bump(self, table: str, row_id: str, column: str, by: int = 1) -> int:
-        row = self.get(table, row_id) or {}
-        value = max(0, int(row.get(column) or 0) + by)
-        self.update(table, row_id, {column: value})
-        return value
+    # Counters and limits below must be atomic: each one is a single database statement
+    # (see backend/scripts/plans_hardening.sql) or runs under the memory store's lock.
+
+    def record_view(self, plan_id: str, viewer_key: str, window_minutes: int) -> tuple[bool, int]:
+        """Count one view per viewer per time window. Returns (counted, views_count)."""
+        raise NotImplementedError
+
+    def set_saved(self, plan_id: str, user_id: str, on: bool) -> tuple[bool, int]:
+        """Idempotent save. Returns (changed, saves_count)."""
+        raise NotImplementedError
+
+    def record_inquiry(self, plan_id: str, seller_id: str, buyer_id: str, channel: str, message: str) -> tuple[bool, int]:
+        """One inquiry per buyer, plan, channel and day. Returns (counted, inquiries_count)."""
+        raise NotImplementedError
+
+    def take_download(self, table: str, file_id: str, limit: int) -> tuple[bool, int]:
+        """Use one download if under the limit. Returns (allowed, remaining)."""
+        raise NotImplementedError
+
+    def throttle(self, key: str, limit: int, seconds: int) -> tuple[bool, int]:
+        """Fixed-window counter shared by every process. Returns (allowed, retry_after_seconds)."""
+        raise NotImplementedError
 
     def is_admin(self, user_id: str) -> bool:
         raise NotImplementedError
@@ -59,6 +82,10 @@ class Files:
     def sign(self, bucket: str, path: str, seconds: int) -> str | None:
         raise NotImplementedError
 
+    def get(self, bucket: str, path: str) -> bytes | None:
+        """Server-side read, used only to re-scan a stored file."""
+        raise NotImplementedError
+
     def remove(self, bucket: str, path: str) -> None:
         raise NotImplementedError
 
@@ -66,12 +93,102 @@ class Files:
 # ---------------------------------------------------------------- memory
 
 
+def window_start(now: datetime, seconds: int) -> datetime:
+    epoch = math.floor(now.timestamp() / seconds) * seconds
+    return datetime.fromtimestamp(epoch, tz=timezone.utc)
+
+
 class MemoryStore(Store):
     def __init__(self):
         self.tables: dict[str, list[dict]] = {}
         self.admins: set[str] = set()
         self.people: dict[str, dict] = {}
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.clock = lambda: datetime.now(timezone.utc)
+
+    def _find(self, table: str, row_id: str) -> dict | None:
+        return next((r for r in self._rows(table) if r.get("id") == row_id), None)
+
+    def _add(self, table: str, row: dict) -> dict:
+        item = copy.deepcopy(row)
+        item.setdefault("id", str(uuid.uuid4()))
+        item.setdefault("created_at", now_iso())
+        self._rows(table).append(item)
+        return item
+
+    def record_view(self, plan_id, viewer_key, window_minutes):
+        with self.lock:
+            start = window_start(self.clock(), max(1, window_minutes) * 60).isoformat()
+            marks = self._rows("plan_view_marks")
+            if any(m["plan_id"] == plan_id and m["viewer_key"] == viewer_key and m["window_start"] == start for m in marks):
+                return False, int((self._find("plans", plan_id) or {}).get("views_count") or 0)
+            marks.append({"plan_id": plan_id, "viewer_key": viewer_key, "window_start": start})
+            plan = self._find("plans", plan_id)
+            if plan is None:
+                return False, 0
+            plan["views_count"] = int(plan.get("views_count") or 0) + 1
+            return True, plan["views_count"]
+
+    def set_saved(self, plan_id, user_id, on):
+        with self.lock:
+            plan = self._find("plans", plan_id)
+            if plan is None:
+                return False, 0
+            saves = self._rows("plan_saves")
+            exists = any(r["plan_id"] == plan_id and r["user_id"] == user_id for r in saves)
+            changed = False
+            if on and not exists:
+                self._add("plan_saves", {"plan_id": plan_id, "user_id": user_id})
+                plan["saves_count"] = int(plan.get("saves_count") or 0) + 1
+                changed = True
+            elif not on and exists:
+                self.tables["plan_saves"] = [r for r in saves if not (r["plan_id"] == plan_id and r["user_id"] == user_id)]
+                plan["saves_count"] = max(0, int(plan.get("saves_count") or 0) - 1)
+                changed = True
+            return changed, int(plan.get("saves_count") or 0)
+
+    def record_inquiry(self, plan_id, seller_id, buyer_id, channel, message):
+        with self.lock:
+            plan = self._find("plans", plan_id)
+            if plan is None:
+                return False, 0
+            day = self.clock().date().isoformat()
+            rows = self._rows("plan_inquiries")
+            same = next((r for r in rows if r["plan_id"] == plan_id and r["buyer_id"] == buyer_id and r["channel"] == channel and r.get("day") == day), None)
+            if same is not None:
+                if message:
+                    same["message"] = message
+                return False, int(plan.get("inquiries_count") or 0)
+            self._add("plan_inquiries", {"plan_id": plan_id, "seller_id": seller_id, "buyer_id": buyer_id, "channel": channel, "message": message, "status": "new", "day": day})
+            plan["inquiries_count"] = int(plan.get("inquiries_count") or 0) + 1
+            return True, plan["inquiries_count"]
+
+    def take_download(self, table, file_id, limit):
+        with self.lock:
+            row = self._find(table, file_id)
+            if row is None:
+                return False, 0
+            used = int(row.get("downloads") or 0)
+            if used >= limit:
+                return False, 0
+            row["downloads"] = used + 1
+            return True, limit - used - 1
+
+    def throttle(self, key, limit, seconds):
+        with self.lock:
+            now = self.clock()
+            start = window_start(now, seconds)
+            rows = self._rows("plan_throttle")
+            row = next((r for r in rows if r["key"] == key and r["window_start"] == start), None)
+            if row is None:
+                # Cleanup of old windows, as the SQL function does.
+                cutoff = now - timedelta(days=2)
+                self.tables["plan_throttle"] = rows = [r for r in rows if r["window_start"] >= cutoff]
+                row = {"key": key, "window_start": start, "hits": 0}
+                rows.append(row)
+            row["hits"] += 1
+            retry = max(1, int((start + timedelta(seconds=seconds) - now).total_seconds()))
+            return row["hits"] <= limit, retry
 
     def _rows(self, table: str) -> list[dict]:
         return self.tables.setdefault(table, [])
@@ -89,11 +206,7 @@ class MemoryStore(Store):
 
     def insert(self, table, row):
         with self.lock:
-            item = copy.deepcopy(row)
-            item.setdefault("id", str(uuid.uuid4()))
-            item.setdefault("created_at", now_iso())
-            self._rows(table).append(item)
-            return copy.deepcopy(item)
+            return copy.deepcopy(self._add(table, row))
 
     def update(self, table, row_id, patch):
         with self.lock:
@@ -115,8 +228,40 @@ class MemoryStore(Store):
 
 
 class MemoryFiles(Files):
+    """Mock storage. Signed links carry an expiry and an HMAC, like real storage links."""
+
     def __init__(self):
         self.objects: dict[tuple[str, str], tuple[bytes, str]] = {}
+        self.secret = secrets.token_bytes(32)
+        self.clock = time.time
+        self.base = "https://mock.storage"
+
+    def _token(self, bucket: str, path: str, expires: int) -> str:
+        return hmac.new(self.secret, f"{bucket}/{path}:{expires}".encode(), hashlib.sha256).hexdigest()
+
+    def open_signed(self, url: str) -> bytes | None:
+        """What storage would serve for this link: the bytes, or None when expired or forged."""
+        parsed = urlparse(url)
+        marker = "/signed/"
+        if marker not in parsed.path:
+            return None
+        bucket, _, path = parsed.path.split(marker, 1)[1].partition("/")
+        query = parse_qs(parsed.query)
+        try:
+            expires = int((query.get("expires") or ["0"])[0])
+        except ValueError:
+            return None
+        token = (query.get("token") or [""])[0]
+        if expires < self.clock() or not hmac.compare_digest(token, self._token(bucket, path, expires)):
+            return None
+        found = self.objects.get((bucket, path))
+        return found[0] if found else None
+
+    def open_public(self, bucket: str, path: str) -> bytes | None:
+        if bucket != C.PUBLIC_BUCKET:
+            return None
+        found = self.objects.get((bucket, path))
+        return found[0] if found else None
 
     def put(self, bucket, path, data, mime):
         if (bucket, path) in self.objects:
@@ -126,12 +271,17 @@ class MemoryFiles(Files):
     def public_url(self, bucket, path):
         if bucket != C.PUBLIC_BUCKET:
             raise ValueError("private bucket has no public url")
-        return f"https://mock.storage/public/{bucket}/{path}"
+        return f"{self.base}/public/{bucket}/{path}"
 
     def sign(self, bucket, path, seconds):
         if (bucket, path) not in self.objects:
             return None
-        return f"https://mock.storage/signed/{bucket}/{path}?expires={seconds}"
+        expires = int(self.clock()) + int(seconds)
+        return f"{self.base}/signed/{bucket}/{path}?expires={expires}&token={self._token(bucket, path, expires)}"
+
+    def get(self, bucket, path):
+        found = self.objects.get((bucket, path))
+        return found[0] if found else None
 
     def remove(self, bucket, path):
         self.objects.pop((bucket, path), None)
@@ -179,6 +329,37 @@ class SupabaseStore(Store):
         from app.security import is_admin
 
         return is_admin(user_id)
+
+    def _rpc(self, name: str, params: dict) -> dict:
+        res = self._db().rpc(name, params).execute()
+        data = res.data
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict):
+            raise RuntimeError(f"{name} returned no row")
+        return row
+
+    def record_view(self, plan_id, viewer_key, window_minutes):
+        row = self._rpc("plan_record_view", {"p_plan": plan_id, "p_viewer": viewer_key, "p_window_minutes": window_minutes})
+        return bool(row.get("counted")), int(row.get("views_count") or 0)
+
+    def set_saved(self, plan_id, user_id, on):
+        row = self._rpc("plan_set_saved", {"p_plan": plan_id, "p_user": user_id, "p_on": bool(on)})
+        return bool(row.get("changed")), int(row.get("saves_count") or 0)
+
+    def record_inquiry(self, plan_id, seller_id, buyer_id, channel, message):
+        row = self._rpc(
+            "plan_record_inquiry",
+            {"p_plan": plan_id, "p_seller": seller_id, "p_buyer": buyer_id, "p_channel": channel, "p_message": message},
+        )
+        return bool(row.get("counted")), int(row.get("inquiries_count") or 0)
+
+    def take_download(self, table, file_id, limit):
+        row = self._rpc("plan_take_download", {"p_table": table, "p_file": file_id, "p_limit": limit})
+        return bool(row.get("allowed")), int(row.get("remaining") or 0)
+
+    def throttle(self, key, limit, seconds):
+        row = self._rpc("plan_throttle_hit", {"p_key": key, "p_limit": limit, "p_seconds": seconds})
+        return bool(row.get("allowed")), int(row.get("retry_after") or 1)
 
     def profiles(self, ids):
         from app.security import profiles_by_ids
@@ -229,6 +410,12 @@ class SupabaseFiles(Files):
         if not isinstance(payload, dict):
             return None
         return payload.get("signedURL") or payload.get("signed_url") or payload.get("signedUrl")
+
+    def get(self, bucket, path):
+        try:
+            return bytes(self._bucket(bucket).download(path))
+        except Exception:
+            return None
 
     def remove(self, bucket, path):
         try:

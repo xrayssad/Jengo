@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ImagePlus } from "lucide-react";
+import { Check, FileText, ImagePlus, Lock } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import JengoLoader from "@/components/JengoLoader";
 import ScreenHeader from "@/components/ScreenHeader";
 import SheetSelect from "@/components/SheetSelect";
 import LegalNotes from "@/components/plans/LegalNotes";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
-import { createPlanRequest, uploadDesignerImage } from "@/lib/plans/api";
+import { createPlanRequest, uploadRequestAttachment } from "@/lib/plans/api";
+import { ATTACH_ACCEPT, MAX_ATTACHMENTS, attachmentProblem, isPdfName } from "@/lib/plans/attachments";
 import { REGIONS, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
 
@@ -26,7 +27,12 @@ const T = {
   high: { sw: "Juu", en: "High" },
   style: { sw: "Mtindo na mahitaji", en: "Style and needs" },
   timeline: { sw: "Unahitaji lini?", en: "When do you need it?" },
-  sketch: { sw: "Mchoro wa kiwanja (si lazima)", en: "Plot sketch (optional)" },
+  sketch: { sw: "Mchoro au picha za kiwanja (si lazima)", en: "Plot sketch or photos (optional)" },
+  private: { sw: "Faili hizi ni binafsi: wewe, wabunifu wanaoona ombi hili na wasimamizi tu ndio wanaweza kuzifungua. Mahali (GPS) kwenye picha huondolewa.", en: "These files are private: only you, the designers who can see this request and admins can open them. Location (GPS) data is removed from photos." },
+  attachType: { sw: "Weka picha (JPG, PNG, WEBP) au PDF tu.", en: "Add photos (JPG, PNG, WEBP) or a PDF only." },
+  attachSize: { sw: "Faili ni kubwa mno. Kikomo ni MB 10.", en: "The file is too large. The limit is 10 MB." },
+  attachCount: { sw: "Unaweza kuweka faili 3 tu.", en: "You can add up to 3 files." },
+  attachFailed: { sw: "Ombi limetumwa, lakini faili hizi hazikupakiwa: {names}", en: "The request was sent, but these files were not uploaded: {names}" },
   send: { sw: "Tuma ombi", en: "Send request" },
   sent: { sw: "Ombi limetumwa", en: "Request sent" },
   matched: { sw: "Wabunifu {n} wanaolingana wamejulishwa.", en: "{n} matching designers can see it." },
@@ -47,7 +53,10 @@ export default function RequestForm() {
   const params = useSearchParams();
   const designer = params?.get("designer") || "";
   const { c } = usePlansCopy();
-  const [form, setForm] = useState({ region: "", plot_w: "", plot_d: "", plot_area: "", bedrooms: "3", floors: "1", budget_low: "", budget_high: "", style_notes: "", timeline: "", sketch_url: "" });
+  const [form, setForm] = useState({ region: "", plot_w: "", plot_d: "", plot_area: "", bedrooms: "3", floors: "1", budget_low: "", budget_high: "", style_notes: "", timeline: "" });
+  // Files stay on the device until the request exists, then go straight to private storage.
+  const [picked, setPicked] = useState<{ file: File; preview: string }[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,9 +86,17 @@ export default function RequestForm() {
         budget_high: num(form.budget_high),
         style_notes: form.style_notes.trim(),
         timeline: form.timeline.trim(),
-        sketch_url: form.sketch_url,
         designer_id: designer,
       });
+      const missed: string[] = [];
+      for (const item of picked) {
+        try {
+          await uploadRequestAttachment(res.id, item.file);
+        } catch (err) {
+          missed.push(`${item.file.name}${err instanceof Error && err.message ? ` (${err.message})` : ""}`);
+        }
+      }
+      setFailed(missed);
       setMatched(res.matched ?? 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "");
@@ -88,18 +105,36 @@ export default function RequestForm() {
     }
   };
 
-  const sketch = async (file?: File) => {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const res = await uploadDesignerImage(file);
-      set("sketch_url", res.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "");
-    } finally {
-      setBusy(false);
+  const pick = (list: FileList | null) => {
+    setError("");
+    let count = picked.length;
+    const next: { file: File; preview: string }[] = [];
+    for (const file of Array.from(list || [])) {
+      const problem = attachmentProblem(file, count);
+      if (problem) {
+        setError(c(problem === "type" ? T.attachType : problem === "size" ? T.attachSize : T.attachCount));
+        break;
+      }
+      next.push({ file, preview: isPdfName(file.name) ? "" : URL.createObjectURL(file) });
+      count += 1;
     }
+    if (next.length) setPicked((cur) => [...cur, ...next]);
+    if (sketchInput.current) sketchInput.current.value = "";
   };
+
+  const drop = (index: number) => {
+    setPicked((cur) => {
+      const gone = cur[index];
+      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      return cur.filter((_, i) => i !== index);
+    });
+  };
+
+  const latest = useRef(picked);
+  useEffect(() => {
+    latest.current = picked;
+  }, [picked]);
+  useEffect(() => () => latest.current.forEach((item) => item.preview && URL.revokeObjectURL(item.preview)), []);
 
   if (matched !== null) {
     return (
@@ -109,6 +144,7 @@ export default function RequestForm() {
             <span className="wizard-check"><Check size={32} /></span>
             <h1 className="font-heading text-4xl">{c(T.sent)}</h1>
             <p style={{ color: "var(--muted)" }}>{designer ? c(T.direct) : c(T.matched, { n: matched })}</p>
+            {failed.length ? <p className="wizard-error">{c(T.attachFailed, { names: failed.join(", ") })}</p> : null}
             <button type="button" className="btn-primary" onClick={() => router.push("/plans/requests")}>{c(T.see)}</button>
           </div>
         </main>
@@ -163,18 +199,24 @@ export default function RequestForm() {
           <div className="wizard-field">
             <span className="wizard-label">{c(T.sketch)}</span>
             <div className="shot-grid">
-              {form.sketch_url ? (
-                <div className="shot">
-                  <img src={form.sketch_url} alt="" />
-                  <button type="button" className="shot-x" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => set("sketch_url", "")}><span>×</span></button>
+              {picked.map((item, index) => (
+                <div key={`${item.file.name}-${index}`} className="shot">
+                  {item.preview ? (
+                    <img src={item.preview} alt="" />
+                  ) : (
+                    <span className="plan-attach-doc"><FileText size={20} aria-hidden /><span>{item.file.name}</span></span>
+                  )}
+                  <button type="button" className="shot-x" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => drop(index)}><span>×</span></button>
                 </div>
-              ) : (
-                <button type="button" className="shot" onClick={() => sketchInput.current?.click()}>
+              ))}
+              {picked.length < MAX_ATTACHMENTS ? (
+                <button type="button" className="shot" aria-label={c(T.sketch)} onClick={() => sketchInput.current?.click()}>
                   <ImagePlus size={20} aria-hidden />
                 </button>
-              )}
+              ) : null}
             </div>
-            <input ref={sketchInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => sketch(e.target.files?.[0])} />
+            <p className="plan-fine plan-inline"><span><Lock size={12} aria-hidden />{c(T.private)}</span></p>
+            <input ref={sketchInput} type="file" multiple accept={ATTACH_ACCEPT} className="hidden" onChange={(e) => pick(e.target.files)} />
           </div>
           {error ? <p className="wizard-error">{error}</p> : null}
           <LegalNotes />

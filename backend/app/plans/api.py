@@ -11,8 +11,9 @@ from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request
 from app.plans import config as C
 from app.plans import files as F
 from app.plans import rules as R
+from app.plans.limits import gate
 from app.plans.store import files, now_iso, store
-from app.security import current_user, limiter
+from app.security import current_user
 
 log = logging.getLogger("jengo.plans")
 
@@ -308,49 +309,35 @@ def view_plan(plan_id: str, request: Request):
     user = _optional_user(request)
     if user and str(user.id) == str(row.get("seller_id")):
         return {"counted": False, "views_count": row.get("views_count") or 0}
-    key = f"plan-view:{plan_id}:{_client_key(request, user)}"
-    try:
-        limiter.check(key, 1, 30 * 60)
-    except HTTPException:
-        return {"counted": False, "views_count": row.get("views_count") or 0}
-    return {"counted": True, "views_count": store().bump("plans", plan_id, "views_count")}
+    gate("view", request, user)
+    counted, total = store().record_view(plan_id, _client_key(request, user), C.VIEW_WINDOW_MINUTES)
+    return {"counted": counted, "views_count": total}
 
 
 @router.post("/plans/{plan_id}/save")
-def save_plan(plan_id: str, payload: dict = Body(default={}), user=Depends(current_user)):
+def save_plan(plan_id: str, request: Request, payload: dict = Body(default={}), user=Depends(current_user)):
     row = _plan_or_404(plan_id)
     if row.get("status") != "published":
         raise HTTPException(status_code=404, detail="Plan not found")
+    gate("save", request, user)
     on = payload.get("on") is not False
-    existing = store().select("plan_saves", {"plan_id": plan_id, "user_id": user.id}, limit=1)
-    if on and not existing:
-        store().insert("plan_saves", {"plan_id": plan_id, "user_id": user.id})
-        count = store().bump("plans", plan_id, "saves_count")
-    elif not on and existing:
-        store().delete("plan_saves", {"plan_id": plan_id, "user_id": user.id})
-        count = store().bump("plans", plan_id, "saves_count", -1)
-    else:
-        count = row.get("saves_count") or 0
+    _, count = store().set_saved(plan_id, user.id, on)
     return {"saved": on, "saves_count": count}
 
 
 @router.post("/plans/{plan_id}/inquiries")
-def inquire(plan_id: str, payload: dict = Body(...), user=Depends(current_user)):
+def inquire(plan_id: str, request: Request, payload: dict = Body(...), user=Depends(current_user)):
     row = _plan_or_404(plan_id)
     if row.get("status") != "published":
         raise HTTPException(status_code=404, detail="Plan not found")
     if str(row.get("seller_id")) == str(user.id):
         raise HTTPException(status_code=400, detail="This is your plan")
-    limiter.check(f"plan-inquiry:{user.id}", C.INQUIRIES_PER_HOUR, 3600)
+    gate("inquiry", request, user)
     channel = R.choice(payload.get("channel"), {"call", "whatsapp", "message"}) or "message"
     message = R.text(payload.get("message"), 1000)
     if channel == "message" and len(message) < 3:
         raise HTTPException(status_code=400, detail="Write a message")
-    store().insert(
-        "plan_inquiries",
-        {"plan_id": plan_id, "seller_id": row.get("seller_id"), "buyer_id": user.id, "channel": channel, "message": message, "status": "new"},
-    )
-    count = store().bump("plans", plan_id, "inquiries_count")
+    _, count = store().record_inquiry(plan_id, str(row.get("seller_id")), user.id, channel, message)
     profile = _designer(str(row.get("seller_id"))) or {}
     return {"ok": True, "inquiries_count": count, "phone": profile.get("phone") or "", "whatsapp": profile.get("whatsapp") or ""}
 
@@ -366,9 +353,9 @@ def _require_profile(user) -> dict:
 
 
 @router.post("/plans")
-def create_plan(payload: dict = Body(default={}), user=Depends(current_user)):
+def create_plan(request: Request, payload: dict = Body(default={}), user=Depends(current_user)):
     _require_profile(user)
-    limiter.check(f"plan-create:{user.id}", 20, 3600)
+    gate("plan_create", request, user)
     try:
         clean = R.clean_plan(payload)
     except R.Invalid as exc:
@@ -474,6 +461,51 @@ def _read_upload(file: UploadFile, purpose: str) -> F.Checked:
         _bad(exc)
 
 
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _scan_or_refuse(checked: F.Checked) -> tuple[str, str]:
+    status, note = F.scan(checked.data, checked.name)
+    if status == "rejected":
+        _audit(None, "scan_rejected", "upload", checked.name, note)
+        raise HTTPException(status_code=400, detail="The file did not pass the safety scan")
+    return status, note
+
+
+def _store_private(folder: str, checked: F.Checked) -> dict:
+    """Save an upload in the private bucket. Pictures are rebuilt from pixels, which drops
+    EXIF and GPS data and anything hidden after the image, so the stored copy is clean.
+    Other files keep the scanner's verdict: "pending" stays in quarantine."""
+    status, note = _scan_or_refuse(checked)
+    data, ext, mime = checked.data, checked.ext, checked.mime
+    if ext in IMAGE_EXTS:
+        try:
+            data, ext, mime = F.clean_image(checked)
+        except R.Invalid as exc:
+            _bad(exc)
+        status, note = "clean", f"rebuilt from pixels; {note}"
+    key = f"{folder}/{uuid.uuid4().hex}{ext}"
+    files().put(C.PRIVATE_BUCKET, key, data, mime)
+    stem = checked.name.rsplit(".", 1)[0] if "." in checked.name else checked.name
+    return {
+        "path": key,
+        "name": f"{stem}{ext}",
+        "mime": mime,
+        "size": len(data),
+        "scan_status": status,
+        "scan_note": note[:200],
+        "scanned_at": now_iso() if status != "pending" else None,
+    }
+
+
+def _require_clean(row: dict) -> None:
+    status = row.get("scan_status") or "pending"
+    if status == "rejected":
+        raise HTTPException(status_code=410, detail="This file was blocked by the safety scan")
+    if status != "clean":
+        raise HTTPException(status_code=409, detail="This file is still being checked")
+
+
 def _put_public(user_id: str, data: bytes) -> tuple[str, str]:
     path = f"{user_id}/{uuid.uuid4().hex}.jpg"
     files().put(C.PUBLIC_BUCKET, path, data, "image/jpeg")
@@ -481,15 +513,16 @@ def _put_public(user_id: str, data: bytes) -> tuple[str, str]:
 
 
 @router.post("/plans/{plan_id}/media")
-def upload_media(plan_id: str, kind: str = Form(...), file: UploadFile = File(...), user=Depends(current_user)):
+def upload_media(plan_id: str, request: Request, kind: str = Form(...), file: UploadFile = File(...), user=Depends(current_user)):
     row = _own_plan(plan_id, user)
     if kind not in C.MEDIA_KINDS:
         raise HTTPException(status_code=400, detail="Unknown media kind")
-    limiter.check(f"plan-upload:{user.id}", C.UPLOADS_PER_HOUR, 3600, "Too many uploads. Try again later")
+    gate("upload", request, user)
     existing = store().select("plan_media", {"plan_id": plan_id}, limit=500)
     if len([m for m in existing if m.get("kind") != "cover"]) >= C.MAX_GALLERY and kind != "cover":
         raise HTTPException(status_code=400, detail="This plan has the most pictures allowed")
     checked = _read_upload(file, "preview" if kind == "preview" else "image")
+    _scan_or_refuse(checked)
     code = str(row.get("code") or "")
     try:
         if kind == "preview":
@@ -515,6 +548,8 @@ def upload_media(plan_id: str, kind: str = Form(...), file: UploadFile = File(..
             "page": page,
             "position": position + page,
             "source_key": source_key if page == 0 else "",
+            # What is served is rebuilt from pixels on the server, never the uploaded bytes.
+            "scan_status": "clean",
         }
         if kind == "preview" and C.duplicate_check_enabled():
             media["hash"] = F.average_hash(data)
@@ -568,44 +603,61 @@ def delete_media(plan_id: str, media_id: str, user=Depends(current_user)):
 
 
 @router.post("/plans/{plan_id}/files")
-def upload_deliverable(plan_id: str, file: UploadFile = File(...), user=Depends(current_user)):
+def upload_deliverable(plan_id: str, request: Request, file: UploadFile = File(...), user=Depends(current_user)):
     _own_plan(plan_id, user)
-    limiter.check(f"plan-upload:{user.id}", C.UPLOADS_PER_HOUR, 3600, "Too many uploads. Try again later")
+    gate("upload", request, user)
     checked = _read_upload(file, "deliverable")
+    status, note = _scan_or_refuse(checked)
     key = f"{user.id}/deliverables/{plan_id}/{uuid.uuid4().hex}{checked.ext}"
     files().put(C.PRIVATE_BUCKET, key, checked.data, checked.mime)
     saved = store().insert(
         "plan_files",
-        {"plan_id": plan_id, "seller_id": user.id, "path": key, "name": checked.name, "size": len(checked.data), "downloads": 0},
+        {
+            "plan_id": plan_id,
+            "seller_id": user.id,
+            "path": key,
+            "name": checked.name,
+            "size": len(checked.data),
+            "downloads": 0,
+            "scan_status": status,
+            "scan_note": note[:200],
+            "scanned_at": now_iso() if status != "pending" else None,
+        },
     )
-    _audit(user.id, "upload_deliverable", "plan", plan_id, f"bytes={len(checked.data)}")
-    return {"id": saved.get("id"), "name": checked.name, "size": len(checked.data)}
+    _audit(user.id, "upload_deliverable", "plan", plan_id, f"bytes={len(checked.data)} scan={status}")
+    return {"id": saved.get("id"), "name": checked.name, "size": len(checked.data), "scan_status": status}
 
 
 @router.get("/plans/{plan_id}/files")
 def list_deliverables(plan_id: str, user=Depends(current_user)):
     _own_plan(plan_id, user)
     rows = store().select("plan_files", {"plan_id": plan_id}, order="created_at", desc=False, limit=50)
-    return {"items": [{"id": r.get("id"), "name": r.get("name"), "size": r.get("size"), "downloads": r.get("downloads") or 0} for r in rows]}
+    return {
+        "items": [
+            {"id": r.get("id"), "name": r.get("name"), "size": r.get("size"), "downloads": r.get("downloads") or 0, "scan_status": r.get("scan_status") or "pending"}
+            for r in rows
+        ]
+    }
 
 
 @router.post("/plans/{plan_id}/files/{file_id}/link")
-def deliverable_link(plan_id: str, file_id: str, user=Depends(current_user)):
+def deliverable_link(plan_id: str, file_id: str, request: Request, user=Depends(current_user)):
     """Owner check of their own upload. Buyers get links in Phase B (orders)."""
     _own_plan(plan_id, user)
     found = store().select("plan_files", {"id": file_id, "plan_id": plan_id}, limit=1)
     if not found:
         raise HTTPException(status_code=404, detail="File not found")
     row = found[0]
-    used = int(row.get("downloads") or 0)
-    if used >= C.DOWNLOAD_LIMIT:
+    _require_clean(row)
+    gate("file_link", request, user)
+    allowed, remaining = store().take_download("plan_files", file_id, C.DOWNLOAD_LIMIT)
+    if not allowed:
         raise HTTPException(status_code=429, detail="Download limit reached")
     url = files().sign(C.PRIVATE_BUCKET, str(row.get("path")), C.SIGNED_URL_SECONDS)
     if not url:
         raise HTTPException(status_code=404, detail="File not found")
-    store().update("plan_files", file_id, {"downloads": used + 1})
     _audit(user.id, "download", "plan_file", file_id)
-    return {"url": url, "expires_in": C.SIGNED_URL_SECONDS, "remaining": C.DOWNLOAD_LIMIT - used - 1}
+    return {"url": url, "expires_in": C.SIGNED_URL_SECONDS, "remaining": remaining}
 
 
 @router.get("/plans-dashboard")
@@ -730,8 +782,8 @@ def save_designer(payload: dict = Body(...), user=Depends(current_user)):
 
 
 @router.post("/designers/me/image")
-def designer_image(file: UploadFile = File(...), user=Depends(current_user)):
-    limiter.check(f"plan-upload:{user.id}", C.UPLOADS_PER_HOUR, 3600, "Too many uploads. Try again later")
+def designer_image(request: Request, file: UploadFile = File(...), user=Depends(current_user)):
+    gate("upload", request, user)
     checked = _read_upload(file, "image")
     try:
         data = F.public_image(checked, 1400)
@@ -744,6 +796,7 @@ def designer_image(file: UploadFile = File(...), user=Depends(current_user)):
 
 @router.post("/designers/me/registrations")
 def submit_registration(
+    request: Request,
     body: str = Form(...),
     number: str = Form(...),
     expires_on: str = Form(...),
@@ -753,7 +806,7 @@ def submit_registration(
     user=Depends(current_user),
 ):
     _require_profile(user)
-    limiter.check(f"plan-reg:{user.id}", 5, 24 * 3600, "Too many submissions today")
+    gate("registration", request, user)
     try:
         clean = R.clean_registration({"body": body, "number": number, "expires_on": expires_on, "holder_name": holder_name, "body_other": body_other})
     except R.Invalid as exc:
@@ -764,11 +817,10 @@ def submit_registration(
     if pending:
         raise HTTPException(status_code=400, detail="A registration is already waiting for review")
     checked = _read_upload(file, "document")
-    key = f"{user.id}/registrations/{uuid.uuid4().hex}{checked.ext}"
-    files().put(C.PRIVATE_BUCKET, key, checked.data, checked.mime)
+    stored = _store_private(f"{user.id}/registrations", checked)
     saved = store().insert(
         "designer_registrations",
-        {**clean, "user_id": user.id, "doc_key": key, "status": "pending", "submitted_at": now_iso()},
+        {**clean, "user_id": user.id, "doc_key": stored["path"], "doc_scan_status": stored["scan_status"], "status": "pending", "submitted_at": now_iso()},
     )
     _audit(user.id, "registration_submitted", "registration", str(saved.get("id")))
     return {"id": saved.get("id"), "status": "pending"}
@@ -788,14 +840,48 @@ def get_designer(designer_id: str):
 # ---------------------------------------------------------------- custom requests
 
 
-def _public_request(row: dict, *, quotes: list[dict] | None = None, mine: dict | None = None) -> dict:
+def _attachments_for(request_ids: list[str]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {rid: [] for rid in request_ids}
+    if not request_ids:
+        return out
+    for row in store().select("plan_request_files", within=("request_id", request_ids), order="created_at", desc=False, limit=1000):
+        out.setdefault(str(row.get("request_id")), []).append(row)
+    return out
+
+
+def _public_attachment(row: dict) -> dict:
+    """No path or URL here: a short-lived link is issued per person through /link."""
+    return {
+        "id": row.get("id"),
+        "name": row.get("name"),
+        "mime": row.get("mime"),
+        "size": row.get("size"),
+        "scan_status": row.get("scan_status") or "pending",
+    }
+
+
+def _can_see_request(user, row: dict) -> bool:
+    """Requester, the invited designer, designers who match or quoted, and admins."""
+    uid = str(user.id)
+    if str(row.get("buyer_id")) == uid or store().is_admin(uid):
+        return True
+    if str(row.get("designer_id") or "") == uid:
+        return True
+    if store().select("plan_quotes", {"request_id": str(row.get("id")), "designer_id": uid}, limit=1):
+        return True
+    profile = _designer(uid)
+    return bool(profile and row.get("status") == "open" and R.designer_matches_request({**profile, "user_id": uid}, row))
+
+
+def _public_request(row: dict, *, quotes: list[dict] | None = None, mine: dict | None = None, attachments: list[dict] | None = None) -> dict:
     item = {
         key: row.get(key)
         for key in (
             "id", "region", "plot_w", "plot_d", "plot_area", "bedrooms", "floors", "budget_low", "budget_high",
-            "style_notes", "timeline", "sketch_url", "designer_id", "status", "created_at",
+            "style_notes", "timeline", "designer_id", "status", "created_at",
         )
     }
+    item["attachments"] = [_public_attachment(a) for a in (attachments if attachments is not None else _attachments_for([str(row.get("id"))]).get(str(row.get("id")), []))]
     if quotes is not None:
         item["quotes"] = quotes
     if mine is not None:
@@ -829,8 +915,8 @@ def _quotes_for(request_id: str, *, reveal: bool) -> list[dict]:
 
 
 @router.post("/plan-requests")
-def create_request(payload: dict = Body(...), user=Depends(current_user)):
-    limiter.check(f"plan-request:{user.id}", C.REQUESTS_PER_DAY, 24 * 3600, "Too many requests today")
+def create_request(request: Request, payload: dict = Body(...), user=Depends(current_user)):
+    gate("request", request, user)
     try:
         clean = R.clean_request(payload)
     except R.Invalid as exc:
@@ -843,10 +929,56 @@ def create_request(payload: dict = Body(...), user=Depends(current_user)):
     return {**_public_request(saved, quotes=[]), "matched": len(matched)}
 
 
+@router.post("/plan-requests/{request_id}/attachments")
+def add_attachment(request_id: str, request: Request, file: UploadFile = File(...), user=Depends(current_user)):
+    row = store().get("plan_requests", request_id)
+    if not row or str(row.get("buyer_id")) != user.id:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if row.get("status") != "open":
+        raise HTTPException(status_code=400, detail="This request is closed")
+    if len(store().select("plan_request_files", {"request_id": request_id}, limit=50)) >= C.MAX_ATTACHMENTS:
+        raise HTTPException(status_code=400, detail=f"Attach at most {C.MAX_ATTACHMENTS} files")
+    gate("attachment", request, user)
+    checked = _read_upload(file, "attachment")
+    stored = _store_private(f"requests/{request_id}", checked)
+    saved = store().insert("plan_request_files", {**stored, "request_id": request_id, "owner_id": user.id})
+    _audit(user.id, "request_attachment_added", "plan_request", request_id, f"scan={stored['scan_status']}")
+    return _public_attachment(saved)
+
+
+@router.delete("/plan-requests/{request_id}/attachments/{attachment_id}")
+def remove_attachment(request_id: str, attachment_id: str, user=Depends(current_user)):
+    row = store().get("plan_requests", request_id)
+    found = store().select("plan_request_files", {"id": attachment_id, "request_id": request_id}, limit=1)
+    if not row or str(row.get("buyer_id")) != user.id or not found:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    files().remove(C.PRIVATE_BUCKET, str(found[0].get("path")))
+    store().delete("plan_request_files", {"id": attachment_id})
+    _audit(user.id, "request_attachment_removed", "plan_request", request_id)
+    return {"ok": True}
+
+
+@router.post("/plan-requests/{request_id}/attachments/{attachment_id}/link")
+def attachment_link(request_id: str, attachment_id: str, request: Request, user=Depends(current_user)):
+    row = store().get("plan_requests", request_id)
+    found = store().select("plan_request_files", {"id": attachment_id, "request_id": request_id}, limit=1)
+    # Same answer whether the request exists or the person may not see it.
+    if not row or not found or not _can_see_request(user, row):
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    _require_clean(found[0])
+    gate("file_link", request, user)
+    url = files().sign(C.PRIVATE_BUCKET, str(found[0].get("path")), C.SIGNED_URL_SECONDS)
+    if not url:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    _audit(user.id, "request_attachment_link", "plan_request_file", attachment_id)
+    return {"url": url, "expires_in": C.SIGNED_URL_SECONDS}
+
+
 @router.get("/plan-requests/mine")
 def my_requests(user=Depends(current_user)):
     rows = store().select("plan_requests", {"buyer_id": user.id}, order="created_at", desc=True, limit=50)
-    return {"items": [_public_request(r, quotes=_quotes_for(str(r.get("id")), reveal=True)) for r in rows]}
+    attached = _attachments_for([str(r.get("id")) for r in rows])
+    return {"items": [_public_request(r, quotes=_quotes_for(str(r.get("id")), reveal=True), attachments=attached.get(str(r.get("id")), [])) for r in rows]}
 
 
 @router.get("/plan-requests/inbox")
@@ -854,14 +986,12 @@ def request_inbox(user=Depends(current_user)):
     profile = _require_profile(user)
     rows = store().select("plan_requests", {"status": "open"}, order="created_at", desc=True, limit=300)
     mine = {str(q.get("request_id")): q for q in store().select("plan_quotes", {"designer_id": user.id}, limit=500)}
+    visible = [r for r in rows if str(r.get("buyer_id")) != user.id and R.designer_matches_request({**profile, "user_id": user.id}, r)]
+    attached = _attachments_for([str(r.get("id")) for r in visible])
     out = []
-    for r in rows:
-        if str(r.get("buyer_id")) == user.id:
-            continue
-        if not R.designer_matches_request({**profile, "user_id": user.id}, r):
-            continue
+    for r in visible:
         quote = mine.get(str(r.get("id")))
-        out.append(_public_request(r, mine={"id": quote.get("id"), "price": quote.get("price"), "days": quote.get("days"), "status": quote.get("status")} if quote else None))
+        out.append(_public_request(r, attachments=attached.get(str(r.get("id")), []), mine={"id": quote.get("id"), "price": quote.get("price"), "days": quote.get("days"), "status": quote.get("status")} if quote else None))
     return {"items": out}
 
 
@@ -882,7 +1012,7 @@ def get_request(request_id: str, user=Depends(current_user)):
 
 
 @router.post("/plan-requests/{request_id}/quotes")
-def send_quote(request_id: str, payload: dict = Body(...), user=Depends(current_user)):
+def send_quote(request_id: str, request: Request, payload: dict = Body(...), user=Depends(current_user)):
     profile = _require_profile(user)
     row = store().get("plan_requests", request_id)
     if not row or row.get("status") != "open":
@@ -891,7 +1021,7 @@ def send_quote(request_id: str, payload: dict = Body(...), user=Depends(current_
         raise HTTPException(status_code=400, detail="You cannot quote on your own request")
     if not R.designer_matches_request({**profile, "user_id": user.id}, row):
         raise HTTPException(status_code=403, detail="This request is not for you")
-    limiter.check(f"plan-quote:{user.id}", C.QUOTES_PER_HOUR, 3600)
+    gate("quote", request, user)
     try:
         clean = R.clean_quote(payload)
     except R.Invalid as exc:
@@ -951,8 +1081,8 @@ def close_request(request_id: str, user=Depends(current_user)):
 
 
 @router.post("/plan-reports")
-def report(payload: dict = Body(...), user=Depends(current_user)):
-    limiter.check(f"plan-report:{user.id}", C.REPORTS_PER_HOUR, 3600)
+def report(request: Request, payload: dict = Body(...), user=Depends(current_user)):
+    gate("report", request, user)
     target_type = R.choice(payload.get("target_type"), {"plan", "designer"})
     reason = R.choice(payload.get("reason"), C.REPORT_REASONS)
     target_id = R.text(payload.get("target_id"), 64)
@@ -979,7 +1109,7 @@ def report(payload: dict = Body(...), user=Depends(current_user)):
 @router.post("/plan-takedown")
 def takedown(request: Request, payload: dict = Body(...)):
     user = _optional_user(request)
-    limiter.check(f"plan-takedown:{_client_key(request, user)}", 5, 24 * 3600, "Too many notices today")
+    gate("takedown", request, user)
     name = R.text(payload.get("claimant_name"), 120)
     contact = R.text(payload.get("contact"), 120)
     work = R.text(payload.get("original_work"), 1000)
@@ -1039,11 +1169,14 @@ def admin_registration(reg_id: str, user=Depends(_admin)):
     row = store().get("designer_registrations", reg_id)
     if not row:
         raise HTTPException(status_code=404, detail="Not found")
-    url = files().sign(C.PRIVATE_BUCKET, str(row.get("doc_key") or ""), C.SIGNED_URL_SECONDS) if row.get("doc_key") else None
-    _audit(user.id, "registration_doc_viewed", "registration", reg_id)
+    scan_status = row.get("doc_scan_status") or "pending"
+    url = None
+    if row.get("doc_key") and scan_status == "clean":
+        url = files().sign(C.PRIVATE_BUCKET, str(row.get("doc_key") or ""), C.SIGNED_URL_SECONDS)
+        _audit(user.id, "registration_doc_viewed", "registration", reg_id)
     trail = store().select("plan_audit", {"target_id": reg_id}, order="created_at", desc=True, limit=30)
     item = {k: v for k, v in row.items() if k != "doc_key"}
-    return {"registration": item, "document_url": url, "expires_in": C.SIGNED_URL_SECONDS, "audit": trail}
+    return {"registration": item, "document_url": url, "document_scan": scan_status, "expires_in": C.SIGNED_URL_SECONDS, "audit": trail}
 
 
 @router.post("/admin/plans/registrations/{reg_id}/decision")
@@ -1065,6 +1198,58 @@ def admin_decide_registration(reg_id: str, payload: dict = Body(...), user=Depen
     )
     _audit(user.id, f"registration_{status}", "registration", reg_id, note)
     return {"ok": True, "status": status}
+
+
+SCAN_TABLES = {
+    "file": ("plan_files", "path", "scan_status"),
+    "attachment": ("plan_request_files", "path", "scan_status"),
+    "registration": ("designer_registrations", "doc_key", "doc_scan_status"),
+}
+
+
+@router.get("/admin/plans/scans")
+def admin_scans(user=Depends(_admin)):
+    """Files waiting in quarantine or blocked, with the current scanner mode."""
+    items = []
+    for kind, (table, _, column) in SCAN_TABLES.items():
+        for status in ("pending", "rejected"):
+            for row in store().select(table, {column: status}, order="created_at", desc=True, limit=200):
+                items.append({"kind": kind, "id": row.get("id"), "name": row.get("name") or row.get("number") or "", "scan_status": status, "note": row.get("scan_note") or "", "created_at": row.get("created_at")})
+    scanner = F.configured_scanner()
+    return {"mode": C.scanner_mode(), "scanner": scanner.name if scanner else "", "items": items}
+
+
+@router.post("/admin/plans/scans/{kind}/{row_id}")
+def admin_scan_decision(kind: str, row_id: str, payload: dict = Body(...), user=Depends(_admin)):
+    """rescan: run the configured scanner on the stored copy. clean / rejected: a manual
+    decision after an admin has checked the file some other way; needs a note."""
+    if kind not in SCAN_TABLES:
+        raise HTTPException(status_code=404, detail="Not found")
+    table, path_column, column = SCAN_TABLES[kind]
+    row = store().get(table, row_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found")
+    action = R.choice(payload.get("action"), {"rescan", "clean", "rejected"})
+    note = R.text(payload.get("note"), 300)
+    if not action:
+        raise HTTPException(status_code=400, detail="Choose an action")
+    if action == "rescan":
+        if F.configured_scanner() is None:
+            raise HTTPException(status_code=409, detail="No scanner is configured")
+        data = files().get(C.PRIVATE_BUCKET, str(row.get(path_column) or ""))
+        if data is None:
+            raise HTTPException(status_code=404, detail="Stored file not found")
+        status, note = F.scan(data, str(row.get("name") or "file"))
+    else:
+        if len(note) < 5:
+            raise HTTPException(status_code=400, detail="Explain the decision")
+        status = action
+    patch = {column: status}
+    if column == "scan_status":
+        patch.update({"scan_note": note[:200], "scanned_at": now_iso() if status != "pending" else None})
+    store().update(table, row_id, patch)
+    _audit(user.id, f"scan_{action}", kind, row_id, f"{status}: {note}")
+    return {"id": row_id, "kind": kind, "scan_status": status}
 
 
 @router.get("/admin/plans/reports")

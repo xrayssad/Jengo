@@ -39,6 +39,7 @@ import {
   VERIFIED_MARK,
   type Copy,
 } from "@/lib/plans/copy";
+import DeliverableFiles from "@/components/plans/DeliverableFiles";
 import { emptyDraft, emptyPackage, firstBadStep, fromPlan, SIGNED, stepErrors, toPayload, WIZARD_STEPS, type PlanDraft, type WizardStep } from "@/lib/plans/wizard";
 import "@/components/plans/plans.css";
 
@@ -506,6 +507,7 @@ export default function PlanWizard() {
                 {mediaGrid("gallery", T.gallery, "image/jpeg,image/png,image/webp", true)}
                 {mediaGrid("preview", T.previews, "application/pdf,image/jpeg,image/png,image/webp", true)}
                 <p className="wizard-tip">{c(T.previewNote)}</p>
+                <DeliverableFiles planId={planId} ensurePlan={persist} />
               </>
             ) : null}
 

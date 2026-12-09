@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
+import AdminScans from "@/components/plans/AdminScans";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { timeAgo } from "@/lib/api";
 import {
@@ -30,6 +31,8 @@ const T = {
   note: { sw: "Usajili wa wabunifu na ripoti", en: "Designer registrations and reports" },
   regs: { sw: "Usajili", en: "Registrations" },
   reports: { sw: "Ripoti", en: "Reports" },
+  scans: { sw: "Faili", en: "Files" },
+  docChecking: { sw: "Cheti bado kinakaguliwa (tazama kichupo cha Faili).", en: "The document is still being checked (see the Files tab)." },
   empty: { sw: "Hakuna kitu kwenye foleni.", en: "Nothing in the queue." },
   doc: { sw: "Fungua cheti (dakika 5)", en: "Open certificate (5 minutes)" },
   check: {
@@ -49,16 +52,17 @@ const T = {
 
 function Desk() {
   const { c } = usePlansCopy();
-  const [tab, setTab] = useState<"regs" | "reports">("regs");
+  const [tab, setTab] = useState<"regs" | "reports" | "scans">("regs");
   const [status, setStatus] = useState("pending");
   const [regs, setRegs] = useState<AdminRegistration[]>([]);
   const [reports, setReports] = useState<AdminPlanReport[]>([]);
-  const [open, setOpen] = useState<{ reg: AdminRegistration; url: string | null } | null>(null);
+  const [open, setOpen] = useState<{ reg: AdminRegistration; url: string | null; scan?: string } | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = () => {
+    if (tab === "scans") return;
     if (tab === "regs") fetchAdminRegistrations(status).then((res) => setRegs(res.items || [])).catch((err) => setError(err instanceof Error ? err.message : ""));
     else fetchAdminPlanReports(status === "pending" ? "open" : status).then((res) => setReports(res.items || [])).catch((err) => setError(err instanceof Error ? err.message : ""));
   };
@@ -95,14 +99,15 @@ function Desk() {
         </div>
       </header>
       <div className="max-w-5xl mx-auto px-5 py-5 space-y-4">
-        <div className="deal-switch plan-tabs" role="tablist">
-          {(["regs", "reports"] as const).map((key) => (
+        <div className="deal-switch plan-tabs is-three" role="tablist">
+          {(["regs", "reports", "scans"] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "is-on" : ""} onClick={() => { setTab(key); setStatus("pending"); setOpen(null); }}>
               {c(T[key])}
             </button>
           ))}
         </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        {tab === "scans" ? <AdminScans /> : null}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar" hidden={tab === "scans"}>
           {statuses.map((item) => (
             <button key={item} type="button" className={status === item ? "filter-chip is-on" : "filter-chip"} onClick={() => { setStatus(item); setOpen(null); }}>
               {c(STATUS[item]) || item}
@@ -119,7 +124,7 @@ function Desk() {
                   key={reg.id}
                   type="button"
                   className="sheet w-full text-left p-4"
-                  onClick={() => fetchAdminRegistration(reg.id).then((res) => setOpen({ reg: { ...reg, ...res.registration }, url: res.document_url })).catch((err) => setError(err instanceof Error ? err.message : ""))}
+                  onClick={() => fetchAdminRegistration(reg.id).then((res) => setOpen({ reg: { ...reg, ...res.registration }, url: res.document_url, scan: res.document_scan })).catch((err) => setError(err instanceof Error ? err.message : ""))}
                 >
                   <p className="text-sm font-semibold">{reg.designer_name} · {c(SELLER_TYPES[reg.seller_type])}</p>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -137,7 +142,7 @@ function Desk() {
             <p className="text-lg font-semibold">{open.reg.designer_name || open.reg.holder_name}</p>
             <p className="text-sm">{open.reg.body === "OTHER" ? open.reg.body_other : open.reg.body} · {open.reg.number} · {open.reg.expires_on}</p>
             {open.reg.holder_name ? <p className="text-sm">{open.reg.holder_name}</p> : null}
-            {open.url ? <a className="plan-link-btn" href={open.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden />{c(T.doc)}</a> : null}
+            {open.url ? <a className="plan-link-btn" href={open.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden />{c(T.doc)}</a> : open.scan && open.scan !== "clean" ? <p className="plan-fine">{c(T.docChecking)}</p> : null}
             <p className="wizard-tip">{c(T.check)}</p>
             {open.reg.status === "pending" ? (
               <>

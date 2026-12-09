@@ -1,6 +1,25 @@
 /** Ramani API client. All calls go through the app's request helper (auth, refresh, device id). */
 
 import { apiSend } from "../api";
+import { friendlyError, pageLang } from "./errors";
+
+/** apiSend with friendly SW/EN text for rate limits and files under review. */
+async function send<T>(path: string, options: RequestInit = {}): Promise<T> {
+  try {
+    return await apiSend<T>(path, options);
+  } catch (err) {
+    const status = (err as { status?: number })?.status;
+    if (err instanceof Error && status) {
+      const text = friendlyError(status, err.message, pageLang());
+      if (text !== err.message) {
+        const out = new Error(text) as Error & { status?: number };
+        out.status = status;
+        throw out;
+      }
+    }
+    throw err;
+  }
+}
 
 export type PlanPackage = {
   id?: string;
@@ -119,6 +138,12 @@ export type PlanQuote = {
   whatsapp?: string;
 };
 
+export type ScanStatus = "pending" | "clean" | "rejected";
+
+export type PlanAttachment = { id: string; name: string; mime: string; size: number; scan_status: ScanStatus };
+
+export type PlanFile = { id: string; name: string; size: number; downloads: number; scan_status: ScanStatus };
+
 export type PlanRequest = {
   id: string;
   region: string;
@@ -131,7 +156,7 @@ export type PlanRequest = {
   budget_high: number | null;
   style_notes: string;
   timeline: string;
-  sketch_url: string;
+  attachments: PlanAttachment[];
   designer_id: string;
   status: "open" | "closed" | "awarded";
   created_at: string;
@@ -143,23 +168,23 @@ export type PlanRequest = {
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export function fetchPlans(query: string) {
-  return apiSend<{ items: Plan[]; total: number }>(`/plans${query ? `?${query}` : ""}`);
+  return send<{ items: Plan[]; total: number }>(`/plans${query ? `?${query}` : ""}`);
 }
 
 export function fetchPlan(id: string) {
-  return apiSend<Plan>(`/plans/${encodeURIComponent(id)}`);
+  return send<Plan>(`/plans/${encodeURIComponent(id)}`);
 }
 
 export function fetchPlansForPlot(w: number, d: number) {
-  return apiSend<{ items: Plan[] }>(`/plans/for-plot?plot_w=${w}&plot_d=${d}&limit=6`);
+  return send<{ items: Plan[] }>(`/plans/for-plot?plot_w=${w}&plot_d=${d}&limit=6`);
 }
 
 export function fetchMyPlans() {
-  return apiSend<{ items: Plan[] }>("/plans/mine");
+  return send<{ items: Plan[] }>("/plans/mine");
 }
 
 export function fetchDashboard() {
-  return apiSend<{
+  return send<{
     totals: { plans: number; published: number; views: number; saves: number; inquiries: number };
     response: string;
     response_minutes: number | null;
@@ -168,107 +193,146 @@ export function fetchDashboard() {
 }
 
 export function createPlan(body: Record<string, unknown>) {
-  return apiSend<Plan>("/plans", json(body));
+  return send<Plan>("/plans", json(body));
 }
 
 export function updatePlan(id: string, body: Record<string, unknown>) {
-  return apiSend<Plan>(`/plans/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+  return send<Plan>(`/plans/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 }
 
 export function publishPlan(id: string) {
-  return apiSend<{ ok: boolean }>(`/plans/${id}/publish`, { method: "POST" });
+  return send<{ ok: boolean }>(`/plans/${id}/publish`, { method: "POST" });
 }
 
 export function setPlanStatus(id: string, status: "paused" | "draft") {
-  return apiSend<{ ok: boolean }>(`/plans/${id}/status`, json({ status }));
+  return send<{ ok: boolean }>(`/plans/${id}/status`, json({ status }));
 }
 
 export function deletePlan(id: string) {
-  return apiSend<{ ok: boolean }>(`/plans/${id}`, { method: "DELETE" });
+  return send<{ ok: boolean }>(`/plans/${id}`, { method: "DELETE" });
 }
 
 export function uploadPlanMedia(id: string, kind: PlanMedia["kind"], file: File) {
   const form = new FormData();
   form.append("kind", kind);
   form.append("file", file);
-  return apiSend<{ items: PlanMedia[] }>(`/plans/${id}/media`, { method: "POST", body: form });
+  return send<{ items: PlanMedia[] }>(`/plans/${id}/media`, { method: "POST", body: form });
 }
 
 export function deletePlanMedia(id: string, mediaId: string) {
-  return apiSend<{ ok: boolean }>(`/plans/${id}/media/${mediaId}`, { method: "DELETE" });
+  return send<{ ok: boolean }>(`/plans/${id}/media/${mediaId}`, { method: "DELETE" });
 }
 
 export function recordPlanView(id: string) {
-  return apiSend<{ counted: boolean; views_count: number }>(`/plans/${id}/view`, { method: "POST" });
+  return send<{ counted: boolean; views_count: number }>(`/plans/${id}/view`, { method: "POST" });
 }
 
 export function savePlan(id: string, on: boolean) {
-  return apiSend<{ saved: boolean; saves_count: number }>(`/plans/${id}/save`, json({ on }));
+  return send<{ saved: boolean; saves_count: number }>(`/plans/${id}/save`, json({ on }));
 }
 
 export function inquirePlan(id: string, channel: "call" | "whatsapp" | "message", message = "") {
-  return apiSend<{ ok: boolean; phone: string; whatsapp: string }>(`/plans/${id}/inquiries`, json({ channel, message }));
+  return send<{ ok: boolean; phone: string; whatsapp: string }>(`/plans/${id}/inquiries`, json({ channel, message }));
 }
 
 export function fetchDesigners(query = "") {
-  return apiSend<{ items: Designer[] }>(`/designers${query ? `?${query}` : ""}`);
+  return send<{ items: Designer[] }>(`/designers${query ? `?${query}` : ""}`);
 }
 
 export function fetchDesigner(id: string) {
-  return apiSend<Designer>(`/designers/${encodeURIComponent(id)}`);
+  return send<Designer>(`/designers/${encodeURIComponent(id)}`);
 }
 
 export function fetchMyDesigner() {
-  return apiSend<MyDesigner>("/designers/me");
+  return send<MyDesigner>("/designers/me");
 }
 
 export function saveMyDesigner(body: Record<string, unknown>) {
-  return apiSend<MyDesigner>("/designers/me", { method: "PUT", body: JSON.stringify(body) });
+  return send<MyDesigner>("/designers/me", { method: "PUT", body: JSON.stringify(body) });
 }
 
 export function uploadDesignerImage(file: File) {
   const form = new FormData();
   form.append("file", file);
-  return apiSend<{ url: string }>("/designers/me/image", { method: "POST", body: form });
+  return send<{ url: string }>("/designers/me/image", { method: "POST", body: form });
 }
 
 export function submitRegistration(fields: { body: string; number: string; expires_on: string; holder_name: string; body_other?: string }, file: File) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.append(key, value || "");
   form.append("file", file);
-  return apiSend<{ id: string; status: string }>("/designers/me/registrations", { method: "POST", body: form });
+  return send<{ id: string; status: string }>("/designers/me/registrations", { method: "POST", body: form });
 }
 
 export function createPlanRequest(body: Record<string, unknown>) {
-  return apiSend<PlanRequest>("/plan-requests", json(body));
+  return send<PlanRequest>("/plan-requests", json(body));
 }
 
 export function fetchMyPlanRequests() {
-  return apiSend<{ items: PlanRequest[] }>("/plan-requests/mine");
+  return send<{ items: PlanRequest[] }>("/plan-requests/mine");
 }
 
 export function fetchPlanRequestInbox() {
-  return apiSend<{ items: PlanRequest[] }>("/plan-requests/inbox");
+  return send<{ items: PlanRequest[] }>("/plan-requests/inbox");
 }
 
 export function sendPlanQuote(requestId: string, body: { price: number; days: number; message: string }) {
-  return apiSend<{ id: string }>(`/plan-requests/${requestId}/quotes`, json(body));
+  return send<{ id: string }>(`/plan-requests/${requestId}/quotes`, json(body));
 }
 
 export function acceptPlanQuote(requestId: string, quoteId: string) {
-  return apiSend<PlanRequest>(`/plan-requests/${requestId}/quotes/${quoteId}/accept`, { method: "POST" });
+  return send<PlanRequest>(`/plan-requests/${requestId}/quotes/${quoteId}/accept`, { method: "POST" });
+}
+
+export function uploadRequestAttachment(requestId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return send<PlanAttachment>(`/plan-requests/${requestId}/attachments`, { method: "POST", body: form });
+}
+
+export function removeRequestAttachment(requestId: string, attachmentId: string) {
+  return send<{ ok: boolean }>(`/plan-requests/${requestId}/attachments/${attachmentId}`, { method: "DELETE" });
+}
+
+/** A short-lived link for one person. Open it at once; it is not stored. */
+export function requestAttachmentLink(requestId: string, attachmentId: string) {
+  return send<{ url: string; expires_in: number }>(`/plan-requests/${requestId}/attachments/${attachmentId}/link`, { method: "POST" });
+}
+
+export function fetchPlanFiles(planId: string) {
+  return send<{ items: PlanFile[] }>(`/plans/${planId}/files`);
+}
+
+export function uploadPlanFile(planId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return send<PlanFile>(`/plans/${planId}/files`, { method: "POST", body: form });
+}
+
+export function planFileLink(planId: string, fileId: string) {
+  return send<{ url: string; expires_in: number; remaining: number }>(`/plans/${planId}/files/${fileId}/link`, { method: "POST" });
+}
+
+export type AdminScanItem = { kind: "file" | "attachment" | "registration"; id: string; name: string; scan_status: ScanStatus; note: string; created_at: string };
+
+export function fetchAdminScans() {
+  return send<{ mode: string; scanner: string; items: AdminScanItem[] }>("/admin/plans/scans");
+}
+
+export function decideScan(kind: AdminScanItem["kind"], id: string, action: "rescan" | "clean" | "rejected", note = "") {
+  return send<{ scan_status: ScanStatus }>(`/admin/plans/scans/${kind}/${id}`, json({ action, note }));
 }
 
 export function closePlanRequest(requestId: string) {
-  return apiSend<{ ok: boolean }>(`/plan-requests/${requestId}/close`, { method: "POST" });
+  return send<{ ok: boolean }>(`/plan-requests/${requestId}/close`, { method: "POST" });
 }
 
 export function reportPlanTarget(body: { target_type: "plan" | "designer"; target_id: string; reason: string; note?: string }) {
-  return apiSend<{ ok: boolean }>("/plan-reports", json(body));
+  return send<{ ok: boolean }>("/plan-reports", json(body));
 }
 
 export function sendTakedown(body: Record<string, unknown>) {
-  return apiSend<{ ok: boolean }>("/plan-takedown", json(body));
+  return send<{ ok: boolean }>("/plan-takedown", json(body));
 }
 
 export type AdminRegistration = {
@@ -286,15 +350,15 @@ export type AdminRegistration = {
 };
 
 export function fetchAdminRegistrations(status = "pending") {
-  return apiSend<{ items: AdminRegistration[] }>(`/admin/plans/registrations?status=${status}`);
+  return send<{ items: AdminRegistration[] }>(`/admin/plans/registrations?status=${status}`);
 }
 
 export function fetchAdminRegistration(id: string) {
-  return apiSend<{ registration: AdminRegistration; document_url: string | null; expires_in: number }>(`/admin/plans/registrations/${id}`);
+  return send<{ registration: AdminRegistration; document_url: string | null; document_scan?: ScanStatus; expires_in: number }>(`/admin/plans/registrations/${id}`);
 }
 
 export function decideRegistration(id: string, action: "approve" | "reject", note: string) {
-  return apiSend<{ ok: boolean; status: string }>(`/admin/plans/registrations/${id}/decision`, json({ action, note }));
+  return send<{ ok: boolean; status: string }>(`/admin/plans/registrations/${id}/decision`, json({ action, note }));
 }
 
 export type AdminPlanReport = {
@@ -312,9 +376,9 @@ export type AdminPlanReport = {
 };
 
 export function fetchAdminPlanReports(status = "open") {
-  return apiSend<{ items: AdminPlanReport[] }>(`/admin/plans/reports?status=${status}`);
+  return send<{ items: AdminPlanReport[] }>(`/admin/plans/reports?status=${status}`);
 }
 
 export function resolvePlanReport(id: string, action: "dismiss" | "pause_plan" | "remove_plan", note: string) {
-  return apiSend<{ ok: boolean }>(`/admin/plans/reports/${id}/resolve`, json({ action, note }));
+  return send<{ ok: boolean }>(`/admin/plans/reports/${id}/resolve`, json({ action, note }));
 }

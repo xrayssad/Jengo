@@ -6,14 +6,20 @@ The Supabase variables are set to dummy values below so nothing can reach produc
 
 import io
 import os
+import socket
+import threading
 import unittest
 import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from types import SimpleNamespace
 
 for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL"):
     os.environ[name] = "http://127.0.0.1:9" if name == "SUPABASE_URL" else "test-only"
 os.environ["PLANS_ENABLED"] = "true"
+os.environ["SCANNER_MODE"] = "optional"
+os.environ.pop("CLAMD_HOST", None)
 
 from fastapi import FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -45,6 +51,8 @@ def make_app():
     blobs = store.MemoryFiles()
     store.use(db, blobs)
     security.limiter.hits.clear()
+    os.environ["SCANNER_MODE"] = "optional"
+    F.set_scanner(None)
     app = FastAPI()
     app.include_router(api.router)
 
@@ -249,13 +257,13 @@ class UploadTests(Base):
     def test_zip_with_executable_is_rejected(self):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:
-            archive.writestr("plan.pdf", b"%PDF-1.4")
+            archive.writestr("plan.pdf", pdf_bytes())
             archive.writestr("setup.exe", b"MZ")
         with self.assertRaises(R.Invalid):
             F.check_upload("set.zip", "application/zip", buf.getvalue(), "deliverable")
         clean = io.BytesIO()
         with zipfile.ZipFile(clean, "w") as archive:
-            archive.writestr("plan.pdf", b"%PDF-1.4")
+            archive.writestr("plan.pdf", pdf_bytes())
             archive.writestr("plan.dwg", b"AC1032")
         self.assertEqual(F.check_upload("set.zip", "application/zip", clean.getvalue(), "deliverable").ext, ".zip")
 
@@ -264,12 +272,14 @@ class UploadTests(Base):
         self.assertEqual(F.safe_name("Ramani ya Nyumba (1).PDF"), "Ramani_ya_Nyumba_1.pdf")
 
     def test_virus_hook_can_reject(self):
+        self.profile()
+        plan = self.draft()
         F.set_scanner(lambda data, name: False)
-        try:
-            with self.assertRaises(R.Invalid):
-                F.check_upload("a.png", "image/png", png_bytes(), "image")
-        finally:
-            F.set_scanner(F.scan_for_viruses)
+        res = self.client.post(f"/plans/{plan['id']}/files", files={"file": ("set.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post(f"/plans/{plan['id']}/media", data={"kind": "gallery"}, files={"file": ("a.png", png_bytes(), "image/png")}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.blobs.objects, {})
 
     def test_preview_is_watermarked_and_original_stays_private(self):
         self.profile()
@@ -292,13 +302,14 @@ class UploadTests(Base):
     def test_deliverable_link_is_signed_and_limited(self):
         self.profile()
         plan = self.draft()
-        res = self.client.post(f"/plans/{plan['id']}/files", files={"file": ("set.pdf", b"%PDF-1.4 test", "application/pdf")}, headers=auth("seller"))
+        res = self.client.post(f"/plans/{plan['id']}/files", files={"file": ("set.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller"))
         self.assertEqual(res.status_code, 200, res.text)
         fid = res.json()["id"]
         for _ in range(C.DOWNLOAD_LIMIT):
             link = self.client.post(f"/plans/{plan['id']}/files/{fid}/link", headers=auth("seller"))
             self.assertEqual(link.status_code, 200)
             self.assertIn("/signed/", link.json()["url"])
+            self.assertTrue(self.blobs.open_signed(link.json()["url"]).startswith(b"%PDF-"))
         self.assertEqual(self.client.post(f"/plans/{plan['id']}/files/{fid}/link", headers=auth("seller")).status_code, 429)
         self.assertEqual(self.client.post(f"/plans/{plan['id']}/files/{fid}/link", headers=auth("buyer")).status_code, 404)
         with self.assertRaises(ValueError):
@@ -307,9 +318,12 @@ class UploadTests(Base):
     def test_upload_rate_limit(self):
         self.profile()
         plan = self.draft()
-        security.limiter.hits["plan-upload:seller"] = [__import__("time").time()] * C.UPLOADS_PER_HOUR
+        per_user, _, window = C.RATE_LIMITS["upload"]
+        for _ in range(per_user):
+            self.db.throttle("plans:upload:u:seller", per_user, window)
         res = self.client.post(f"/plans/{plan['id']}/media", data={"kind": "gallery"}, files={"file": ("a.png", png_bytes(), "image/png")}, headers=auth("seller"))
         self.assertEqual(res.status_code, 429)
+        self.assertIn("Retry-After", res.headers)
 
 
 class FitTests(unittest.TestCase):
@@ -390,10 +404,10 @@ class VerificationTests(Base):
     def test_registration_flow(self):
         self.profile()
         form = {"body": "AQRB", "number": "AQRB-77", "expires_on": FUTURE}
-        res = self.client.post("/designers/me/registrations", data=form, files={"file": ("cert.pdf", b"%PDF-1.4 cert", "application/pdf")}, headers=auth("seller"))
+        res = self.client.post("/designers/me/registrations", data=form, files={"file": ("cert.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller"))
         self.assertEqual(res.status_code, 200, res.text)
         reg_id = res.json()["id"]
-        again = self.client.post("/designers/me/registrations", data=form, files={"file": ("cert.pdf", b"%PDF-1.4 cert", "application/pdf")}, headers=auth("seller"))
+        again = self.client.post("/designers/me/registrations", data=form, files={"file": ("cert.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller"))
         self.assertEqual(again.status_code, 400)
         public = self.client.get("/designers/seller").json()
         self.assertFalse(public["verified"])
@@ -413,7 +427,7 @@ class VerificationTests(Base):
 
     def test_expired_registration_rejected_on_submit(self):
         self.profile()
-        res = self.client.post("/designers/me/registrations", data={"body": "ERB", "number": "E1", "expires_on": "2020-01-01"}, files={"file": ("c.pdf", b"%PDF-1.4", "application/pdf")}, headers=auth("seller"))
+        res = self.client.post("/designers/me/registrations", data={"body": "ERB", "number": "E1", "expires_on": "2020-01-01"}, files={"file": ("c.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller"))
         self.assertEqual(res.status_code, 400)
 
 
@@ -484,6 +498,335 @@ class DuplicateTests(Base):
             self.assertEqual(flags[0]["target_id"], second["id"])
         finally:
             os.environ.pop("DUPLICATE_PREVIEW_CHECK")
+
+
+# ---------------------------------------------------------------- hardening
+
+
+def gps_jpeg() -> bytes:
+    """A JPEG with EXIF GPS data, like a phone photo of a plot."""
+    image = Image.new("RGB", (640, 480), (120, 160, 90))
+    exif = Image.Exif()
+    exif[0x010F] = "PhoneMaker"
+    exif[0x8825] = {1: "S", 2: (6.0, 48.0, 0.0), 3: "E", 4: (39.0, 17.0, 0.0)}
+    out = io.BytesIO()
+    image.save(out, format="JPEG", exif=exif)
+    return out.getvalue()
+
+
+def pdf_with(body: bytes) -> bytes:
+    return b"%PDF-1.7\n1 0 obj\n<< " + body + b" >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
+
+
+BRIEF = {"region": "Dar es Salaam", "plot_w": 15, "plot_d": 20, "bedrooms": 3, "floors": 1}
+
+
+class AttachmentTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.profile("designer")
+        self.client.put("/designers/me", json={**PROFILE, "regions": ["Arusha"], "display_name": "Far Away"}, headers=auth("far"))
+        res = self.client.post("/plan-requests", json=BRIEF, headers=auth("buyer"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.req = res.json()["id"]
+
+    def attach(self, name="kiwanja.jpg", data=None, mime="image/jpeg", uid="buyer"):
+        return self.client.post(f"/plan-requests/{self.req}/attachments", files={"file": (name, data if data is not None else gps_jpeg(), mime)}, headers=auth(uid))
+
+    def link(self, aid, uid):
+        return self.client.post(f"/plan-requests/{self.req}/attachments/{aid}/link", headers=auth(uid))
+
+    def test_attachment_is_private_and_stripped(self):
+        res = self.attach("../../Kiwanja changu (GPS).JPG")
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertEqual(body["scan_status"], "clean")
+        self.assertNotIn("url", body)
+        self.assertNotIn("path", body)
+        self.assertEqual(body["name"], "Kiwanja_changu_GPS.jpg")
+        self.assertEqual({bucket for bucket, _ in self.blobs.objects}, {C.PRIVATE_BUCKET})
+        (key, (data, mime)), = self.blobs.objects.items()
+        self.assertTrue(key[1].startswith(f"requests/{self.req}/"))
+        stored = Image.open(io.BytesIO(data))
+        self.assertEqual(len(stored.getexif()), 0)
+        self.assertNotIn(b"PhoneMaker", data)
+        self.assertNotIn("sketch_url", str(self.client.get(f"/plan-requests/{self.req}", headers=auth("buyer")).json()))
+
+    def test_only_allowed_types(self):
+        self.assertEqual(self.attach("run.exe", b"MZ\x90\x00", "application/octet-stream").status_code, 400)
+        self.assertEqual(self.attach("map.svg", b"<svg onload=alert(1)>", "image/svg+xml").status_code, 400)
+        self.assertEqual(self.attach("photo.jpg", b"%PDF-1.4 not a photo", "image/jpeg").status_code, 400)
+        self.assertEqual(self.attach("set.zip", b"PK\x03\x04", "application/zip").status_code, 400)
+        big = b"\xff\xd8\xff" + b"0" * (C.MAX_ATTACHMENT_BYTES + 1)
+        self.assertEqual(self.attach("big.jpg", big).status_code, 400)
+        self.assertEqual(self.attach("plan.pdf", pdf_with(b"/OpenAction << /S /JavaScript /JS (app.alert(1)) >>"), "application/pdf").status_code, 400)
+        for _ in range(C.MAX_ATTACHMENTS):
+            self.assertEqual(self.attach().status_code, 200)
+        self.assertEqual(self.attach().status_code, 400)
+
+    def test_who_may_open_an_attachment(self):
+        aid = self.attach().json()["id"]
+        self.db.admins.add("boss")
+        for uid in ("buyer", "designer", "boss"):
+            res = self.link(aid, uid)
+            self.assertEqual(res.status_code, 200, uid)
+            self.assertIsNotNone(self.blobs.open_signed(res.json()["url"]), uid)
+        for uid in ("far", "stranger"):
+            self.assertEqual(self.link(aid, uid).status_code, 404, uid)
+        self.assertEqual(self.client.post(f"/plan-requests/{self.req}/attachments/{aid}/link").status_code, 401)
+        self.assertEqual(self.client.delete(f"/plan-requests/{self.req}/attachments/{aid}", headers=auth("designer")).status_code, 404)
+        audit = [a for a in self.db.tables.get("plan_audit", []) if a["action"] == "request_attachment_link"]
+        self.assertEqual(len(audit), 3)
+
+    def test_invited_designer_and_quoting_designer_keep_access(self):
+        self.client.put("/designers/me", json={**PROFILE, "regions": ["Mwanza"], "display_name": "Invited"}, headers=auth("invited"))
+        direct = self.client.post("/plan-requests", json={**BRIEF, "region": "Arusha", "designer_id": "invited"}, headers=auth("buyer")).json()["id"]
+        res = self.client.post(f"/plan-requests/{direct}/attachments", files={"file": ("a.jpg", gps_jpeg(), "image/jpeg")}, headers=auth("buyer"))
+        aid = res.json()["id"]
+        self.assertEqual(self.client.post(f"/plan-requests/{direct}/attachments/{aid}/link", headers=auth("invited")).status_code, 200)
+        self.assertEqual(self.client.post(f"/plan-requests/{direct}/attachments/{aid}/link", headers=auth("designer")).status_code, 404)
+
+    def test_signed_link_expires_and_cannot_be_forged(self):
+        aid = self.attach().json()["id"]
+        url = self.link(aid, "buyer").json()["url"]
+        self.assertIsNotNone(self.blobs.open_signed(url))
+        self.assertIsNone(self.blobs.open_signed(url.replace("token=", "token=0")))
+        path = url.split("/signed/", 1)[1].split("?", 1)[0].split("/", 1)[1]
+        self.assertIsNone(self.blobs.open_public(C.PRIVATE_BUCKET, path))
+        start = self.blobs.clock()
+        self.blobs.clock = lambda: start + C.SIGNED_URL_SECONDS + 1
+        self.assertIsNone(self.blobs.open_signed(url))
+
+    def test_pdf_waits_in_quarantine_without_a_scanner(self):
+        os.environ["SCANNER_MODE"] = "required"
+        res = self.attach("plan.pdf", pdf_bytes(), "application/pdf")
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["scan_status"], "pending")
+        self.assertEqual(self.link(res.json()["id"], "buyer").status_code, 409)
+        self.assertEqual(self.link(res.json()["id"], "designer").status_code, 409)
+        listed = self.client.get(f"/plan-requests/{self.req}", headers=auth("designer")).json()["attachments"]
+        self.assertEqual(listed[0]["scan_status"], "pending")
+        photo = self.attach()
+        self.assertEqual(photo.json()["scan_status"], "clean")
+
+
+class ScanTests(Base):
+    def deliverable(self, data=None):
+        self.profile()
+        plan = self.draft()
+        res = self.client.post(f"/plans/{plan['id']}/files", files={"file": ("set.pdf", data or pdf_bytes(), "application/pdf")}, headers=auth("seller"))
+        return plan, res
+
+    def test_modes(self):
+        os.environ["SCANNER_MODE"] = "required"
+        self.assertEqual(F.scan(b"x", "a")[0], "pending")
+        os.environ["SCANNER_MODE"] = "optional"
+        self.assertEqual(F.scan(b"x", "a")[0], "clean")
+        os.environ["SCANNER_MODE"] = "disabled"
+        self.assertEqual(F.scan(b"x", "a")[0], "clean")
+        os.environ["SCANNER_MODE"] = "nonsense"
+        os.environ.pop("DEBUG", None)
+        self.assertEqual(C.scanner_mode(), "required")
+
+    def test_unavailable_scanner_fails_closed_when_required(self):
+        def broken(data, name):
+            raise F.ScannerUnavailable("down")
+
+        F.set_scanner(broken)
+        os.environ["SCANNER_MODE"] = "required"
+        self.assertEqual(F.scan(b"x", "a")[0], "pending")
+        os.environ["SCANNER_MODE"] = "optional"
+        self.assertEqual(F.scan(b"x", "a")[0], "clean")
+
+    def test_quarantined_deliverable_until_admin_rescan(self):
+        os.environ["SCANNER_MODE"] = "required"
+        plan, res = self.deliverable()
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["scan_status"], "pending")
+        fid = res.json()["id"]
+        self.assertEqual(self.client.post(f"/plans/{plan['id']}/files/{fid}/link", headers=auth("seller")).status_code, 409)
+        self.assertEqual(self.client.get(f"/plans/{plan['id']}/files", headers=auth("seller")).json()["items"][0]["scan_status"], "pending")
+        self.db.admins.add("boss")
+        queue = self.client.get("/admin/plans/scans", headers=auth("boss")).json()
+        self.assertEqual(queue["mode"], "required")
+        self.assertEqual([i["id"] for i in queue["items"]], [fid])
+        self.assertEqual(self.client.post(f"/admin/plans/scans/file/{fid}", json={"action": "rescan"}, headers=auth("boss")).status_code, 409)
+        self.assertEqual(self.client.post(f"/admin/plans/scans/file/{fid}", json={"action": "clean"}, headers=auth("boss")).status_code, 400)
+        self.assertEqual(self.client.post(f"/admin/plans/scans/file/{fid}", json={"action": "rescan"}, headers=auth("seller")).status_code, 403)
+        F.set_scanner(lambda data, name: True)
+        done = self.client.post(f"/admin/plans/scans/file/{fid}", json={"action": "rescan"}, headers=auth("boss"))
+        self.assertEqual(done.json()["scan_status"], "clean")
+        self.assertEqual(self.client.post(f"/plans/{plan['id']}/files/{fid}/link", headers=auth("seller")).status_code, 200)
+
+    def test_rejected_file_is_never_stored(self):
+        F.set_scanner(lambda data, name: "rejected")
+        _, res = self.deliverable()
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual([k for k in self.blobs.objects if k[0] == C.PRIVATE_BUCKET], [])
+
+    def test_pdf_active_content(self):
+        self.assertEqual(F.pdf_problems(pdf_bytes()), [])
+        self.assertIn("active:JavaScript", F.pdf_problems(pdf_with(b"/S /JavaScript")))
+        self.assertIn("active:JavaScript", F.pdf_problems(pdf_with(b"/S /J#61vaScript")))
+        self.assertIn("active:Launch", F.pdf_problems(pdf_with(b"/S /Launch /F (cmd.exe)")))
+        self.assertIn("active:EmbeddedFiles", F.pdf_problems(pdf_with(b"/Names << /EmbeddedFiles 2 0 R >>")))
+        hidden = zlib.compress(b"<< /Type /Action /S /JavaScript /JS (x) >>")
+        packed = b"%PDF-1.7\n2 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length " + str(len(hidden)).encode() + b" >>\nstream\n" + hidden + b"\nendstream\nendobj\n%%EOF\n"
+        self.assertIn("active:JavaScript", F.pdf_problems(packed))
+        self.assertIn("truncated", F.pdf_problems(b"%PDF-1.4 no end"))
+        self.assertEqual(F.pdf_problems(pdf_with(b"/JSON (fine) /JSX 1")), [])
+
+    def zipped(self, entries, **kw):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in entries:
+                info = zipfile.ZipInfo(name)
+                for key, value in kw.items():
+                    setattr(info, key, value)
+                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+        return buf.getvalue()
+
+    def test_archive_rules(self):
+        self.assertEqual(F.zip_problems(self.zipped([("set/plan.pdf", pdf_bytes())])), [])
+        self.assertIn("nested archive", F.zip_problems(self.zipped([("inner.zip", b"PK")])))
+        self.assertIn("path", F.zip_problems(self.zipped([("../../etc/x.pdf", pdf_bytes())])))
+        self.assertIn("depth", F.zip_problems(self.zipped([("/".join(["d"] * 12) + "/x.pdf", pdf_bytes())])))
+        self.assertIn("symlink", F.zip_problems(self.zipped([("link.pdf", b"/etc/passwd")], external_attr=0o120777 << 16)))
+        self.assertIn("executable", F.zip_problems(self.zipped([("readme.txt", b"\x7fELF....")])))
+        self.assertIn("pdf active content", F.zip_problems(self.zipped([("plan.pdf", pdf_with(b"/S /JavaScript"))])))
+        self.assertIn("compression ratio", F.zip_problems(self.zipped([("bomb.dxf", b"0" * (5 * C.MB))])))
+        many = self.zipped([(f"f{i}.dxf", b"0") for i in range(C.ZIP_MAX_ENTRIES + 1)])
+        self.assertEqual(F.zip_problems(many), ["too many entries"])
+        # Mark the entry encrypted in the local and central headers, as zip tools do.
+        raw = bytearray(self.zipped([("a.pdf", pdf_bytes())]))
+        raw[6] |= 0x1
+        central = raw.find(b"PK\x01\x02")
+        raw[central + 8] |= 0x1
+        self.assertIn("encrypted", F.zip_problems(bytes(raw)))
+
+    def test_image_pixel_cap(self):
+        old = C.MAX_IMAGE_PIXELS
+        C.MAX_IMAGE_PIXELS = 1000
+        try:
+            with self.assertRaises(R.Invalid):
+                F.check_upload("a.png", "image/png", png_bytes(size=(100, 100)), "image")
+        finally:
+            C.MAX_IMAGE_PIXELS = old
+
+    def test_clamd_protocol(self):
+        replies = iter([b"stream: OK\0", b"stream: Eicar-Signature FOUND\0"])
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(2)
+
+        def serve():
+            for _ in range(2):
+                conn, _ = server.accept()
+                with conn:
+                    got = b""
+                    while not got.endswith(b"\0\0\0\0"):
+                        part = conn.recv(65536)
+                        if not part:
+                            break
+                        got += part
+                    assert got.startswith(b"zINSTREAM\0")
+                    conn.sendall(next(replies))
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        scanner = F.ClamdScanner("127.0.0.1", server.getsockname()[1], timeout=5)
+        self.assertEqual(scanner.scan(b"hello" * 30000, "a.pdf"), "clean")
+        self.assertEqual(scanner.scan(b"X5O!P%@AP", "eicar.pdf"), "rejected")
+        thread.join(5)
+        server.close()
+        with self.assertRaises(F.ScannerUnavailable):
+            F.ClamdScanner("127.0.0.1", 9, timeout=1).scan(b"x", "a")
+
+
+class CounterTests(Base):
+    def run_parallel(self, calls, workers=16):
+        def run(call):
+            client = TestClient(self.app)
+            return call(client)
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(run, calls))
+
+    def test_parallel_views_count_each_viewer_once(self):
+        self.profile()
+        plan = self.published()
+        url = f"/plans/{plan['id']}/view"
+        calls = [lambda c, i=i: c.post(url, headers={"x-device-id": f"dev-{i}"}) for i in range(30)] * 3
+        results = self.run_parallel(calls)
+        self.assertEqual(sum(1 for r in results if r.json()["counted"]), 30)
+        self.assertEqual(self.db.get("plans", plan["id"])["views_count"], 30)
+        self.assertFalse(self.client.post(url, headers=auth("seller")).json()["counted"])
+
+    def test_parallel_saves_are_idempotent(self):
+        self.profile()
+        plan = self.published()
+        url = f"/plans/{plan['id']}/save"
+        users = [f"user{i}" for i in range(20)]
+        self.run_parallel([lambda c, u=u: c.post(url, json={"on": True}, headers=auth(u)) for u in users] * 3)
+        self.assertEqual(self.db.get("plans", plan["id"])["saves_count"], 20)
+        self.assertEqual(len(self.db.tables["plan_saves"]), 20)
+        self.run_parallel([lambda c, u=u: c.post(url, json={"on": False}, headers=auth(u)) for u in users[:5]] * 3)
+        self.assertEqual(self.db.get("plans", plan["id"])["saves_count"], 15)
+
+    def test_parallel_inquiries_count_once_per_buyer_channel_day(self):
+        self.profile()
+        plan = self.published()
+        url = f"/plans/{plan['id']}/inquiries"
+        calls = [lambda c, i=i, ch=ch: c.post(url, json={"channel": ch}, headers=auth(f"b{i}")) for i in range(8) for ch in ("call", "whatsapp")] * 3
+        self.run_parallel(calls)
+        self.assertEqual(self.db.get("plans", plan["id"])["inquiries_count"], 16)
+
+    def test_parallel_downloads_stop_at_the_limit(self):
+        self.profile()
+        plan = self.draft()
+        fid = self.client.post(f"/plans/{plan['id']}/files", files={"file": ("set.pdf", pdf_bytes(), "application/pdf")}, headers=auth("seller")).json()["id"]
+        url = f"/plans/{plan['id']}/files/{fid}/link"
+        results = self.run_parallel([lambda c: c.post(url, headers=auth("seller"))] * 20)
+        self.assertEqual(sum(1 for r in results if r.status_code == 200), C.DOWNLOAD_LIMIT)
+
+
+class RateLimitTests(Base):
+    def test_per_ip_limit_applies_across_anonymous_senders(self):
+        notice = {"claimant_name": "Juma Mwandishi", "contact": "+255700000000", "original_work": "Ramani yangu ya 2024 ya bungalow", "plan_ref": "RM-ABCDE", "good_faith": True, "accurate": True}
+        per_ip = C.RATE_LIMITS["takedown"][1]
+        codes = [self.client.post("/plan-takedown", json=notice).status_code for _ in range(per_ip + 1)]
+        self.assertEqual(codes[:per_ip], [200] * per_ip)
+        self.assertEqual(codes[-1], 429)
+
+    def test_window_resets(self):
+        from datetime import datetime, timedelta, timezone
+
+        now = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
+        self.db.clock = lambda: now
+        self.assertEqual([self.db.throttle("k", 2, 3600)[0] for _ in range(3)], [True, True, False])
+        allowed, retry = self.db.throttle("k", 2, 3600)
+        self.assertFalse(allowed)
+        self.assertEqual(retry, 3600)
+        self.db.clock = lambda: now + timedelta(hours=1)
+        self.assertTrue(self.db.throttle("k", 2, 3600)[0])
+
+    def test_falls_back_to_process_limiter_when_table_is_missing(self):
+        def broken(*args):
+            raise RuntimeError("relation plan_throttle does not exist")
+
+        self.db.throttle = broken
+        self.profile()
+        per_user = C.RATE_LIMITS["report"][0]
+        plan = self.published()
+        codes = [self.client.post("/plan-reports", json={"target_type": "plan", "target_id": plan["id"], "reason": "scam"}, headers=auth("buyer")).status_code for _ in range(per_user + 1)]
+        self.assertEqual(codes[-1], 429)
+        self.assertEqual(codes.count(200), per_user)
+
+    def test_limited_actions_have_limits(self):
+        for action in ("upload", "plan_create", "request", "quote", "inquiry", "report", "view", "save", "chat", "attachment"):
+            per_user, per_ip, window = C.RATE_LIMITS[action]
+            self.assertGreater(per_ip, 0)
+            self.assertGreaterEqual(per_ip, per_user)
 
 
 if __name__ == "__main__":

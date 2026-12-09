@@ -124,6 +124,16 @@ PLANS = [
 ]
 
 
+def _sheet_jpeg() -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.open(io.BytesIO(_sheet())).convert("RGB").save(out, format="JPEG", quality=80)
+    return out.getvalue()
+
+
 def seed(db, blobs, base_url: str) -> None:
     from app.plans import rules as R
     from app.plans.store import now_iso
@@ -192,11 +202,18 @@ def seed(db, blobs, base_url: str) -> None:
             blobs.put("plan-previews", path, data, "image/jpeg")
             db.insert("plan_media", {"plan_id": plan_id, "seller_id": owner, "kind": "preview", "url": blobs.public_url("plan-previews", path), "path": path, "page": page, "position": 5 + page})
 
-    db.insert(
+    request = db.insert(
         "plan_requests",
         {"buyer_id": "demo-buyer", "designer_id": "", "region": "Dar es Salaam", "plot_w": 15, "plot_d": 20, "plot_area": 300, "bedrooms": 3, "floors": 1,
-         "budget_low": 300000, "budget_high": 900000, "style_notes": "Bungalow ya kisasa, paa la hip", "timeline": "Mwezi 1", "sketch_url": "", "status": "open"},
+         "budget_low": 300000, "budget_high": 900000, "style_notes": "Bungalow ya kisasa, paa la hip", "timeline": "Mwezi 1", "status": "open"},
     )
+    # Private attachments: one clean sketch and one PDF still waiting for the scanner.
+    sketch_key = f"requests/{request['id']}/sketch.jpg"
+    blobs.put("plan-files", sketch_key, _sheet_jpeg(), "image/jpeg")
+    db.insert("plan_request_files", {"request_id": request["id"], "owner_id": "demo-buyer", "path": sketch_key, "name": "mchoro_wa_kiwanja.jpg", "mime": "image/jpeg", "size": 1, "scan_status": "clean", "scan_note": "rebuilt from pixels"})
+    pdf_key = f"requests/{request['id']}/hati.pdf"
+    blobs.put("plan-files", pdf_key, b"%PDF-1.4\n%%EOF\n", "application/pdf")
+    db.insert("plan_request_files", {"request_id": request["id"], "owner_id": "demo-buyer", "path": pdf_key, "name": "hati_ya_kiwanja.pdf", "mime": "application/pdf", "size": 1, "scan_status": "pending", "scan_note": "no scanner configured"})
     db.insert("plan_reports", {"reporter_id": "demo-buyer", "target_type": "plan", "target_id": db.select("plans", limit=1)[0]["id"], "reason": "copied_design", "note": "Inafanana na ramani niliyoiona Instagram", "status": "open", "source": "user"})
 
 
@@ -211,17 +228,11 @@ def build_app(port: int):
 
     base = f"http://127.0.0.1:{port}"
 
-    class LocalFiles(S.MemoryFiles):
-        def public_url(self, bucket, path):
-            if bucket != "plan-previews":
-                raise ValueError("private bucket has no public url")
-            return f"{base}/_mock-storage/{bucket}/{path}"
-
-        def sign(self, bucket, path, seconds):
-            return f"{base}/_mock-storage/{bucket}/{path}?signed={seconds}" if (bucket, path) in self.objects else None
-
     db = S.MemoryStore()
-    blobs = LocalFiles()
+    # Same rules as real storage: public bucket by path, private bucket only through a
+    # signed link that expires (MemoryFiles signs with an HMAC).
+    blobs = S.MemoryFiles()
+    blobs.base = f"{base}/_mock-storage"
     S.use(db, blobs)
     seed(db, blobs, base)
 
@@ -241,12 +252,19 @@ def build_app(port: int):
         person = DEMO_USERS[user.id]
         return {"user_id": user.id, "access_token": user.id, "full_name": person["full_name"], "username": person["username"], "role": person.get("role", "user"), "is_admin": person.get("role") == "admin", "needs_username": False, "is_verified": bool(person.get("is_verified"))}
 
-    def serve(bucket: str, path: str):
-        found = blobs.objects.get((bucket, path))
-        if not found:
+    def serve_public(bucket: str, path: str):
+        data = blobs.open_public(bucket, path)
+        if data is None:
             return Response(status_code=404)
-        data, mime = found
-        return Response(content=data, media_type=mime, headers={"Cache-Control": "public, max-age=3600"})
+        return Response(content=data, media_type=blobs.objects[(bucket, path)][1], headers={"Cache-Control": "public, max-age=3600"})
+
+    from fastapi import Request
+
+    def serve_signed(bucket: str, path: str, request: Request):
+        data = blobs.open_signed(str(request.url))
+        if data is None:
+            return Response(status_code=403)
+        return Response(content=data, media_type=blobs.objects[(bucket, path)][1], headers={"Cache-Control": "private, no-store"})
 
     def empty_list():
         return []
@@ -270,7 +288,8 @@ def build_app(port: int):
         ("/jobs", empty_items, ["GET"]),
         ("/reels", empty_items, ["GET"]),
         ("/sellers/top", empty_items, ["GET"]),
-        ("/_mock-storage/{bucket}/{path:path}", serve, ["GET"]),
+        ("/_mock-storage/public/{bucket}/{path:path}", serve_public, ["GET"]),
+        ("/_mock-storage/signed/{bucket}/{path:path}", serve_signed, ["GET"]),
     ]
     for path, fn, methods in reversed(stubs):
         app.router.add_api_route(path, fn, methods=methods)

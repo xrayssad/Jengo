@@ -164,7 +164,6 @@ create table if not exists public.plan_requests (
   budget_high bigint,
   style_notes text not null default '',
   timeline text not null default '',
-  sketch_url text not null default '',
   status text not null default 'open',
   accepted_quote_id uuid,
   created_at timestamptz not null default now()

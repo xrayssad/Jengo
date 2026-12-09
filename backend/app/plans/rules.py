@@ -646,7 +646,6 @@ def clean_request(raw: dict | None) -> dict:
     high = money(src.get("budget_high"))
     if low is not None and high is not None and high < low:
         low, high = high, low
-    sketch = text(src.get("sketch_url"), 500)
     return {
         "region": region,
         "plot_w": plot_w,
@@ -658,7 +657,6 @@ def clean_request(raw: dict | None) -> dict:
         "budget_high": high,
         "style_notes": text(src.get("style_notes"), 1000),
         "timeline": text(src.get("timeline"), 80),
-        "sketch_url": sketch if sketch.startswith("https://") else "",
         "designer_id": text(src.get("designer_id"), 64),
     }
 

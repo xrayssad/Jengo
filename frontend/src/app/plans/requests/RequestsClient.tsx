@@ -8,6 +8,7 @@ import AuthGate from "@/components/AuthGate";
 import BottomSheet from "@/components/BottomSheet";
 import ScreenHeader from "@/components/ScreenHeader";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import AttachmentList from "@/components/plans/AttachmentList";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { formatPrice, phoneTelHref, phoneWaHref, timeAgo } from "@/lib/api";
 import { acceptPlanQuote, closePlanRequest, fetchMyPlanRequests, fetchPlanRequestInbox, sendPlanQuote, type PlanRequest } from "@/lib/plans/api";
@@ -32,7 +33,6 @@ const T = {
   yourQuote: { sw: "Bei yako: TSh {p} · siku {d}", en: "Your quote: TSh {p} · {d} days" },
   plot: { sw: "Kiwanja", en: "Plot" },
   budget: { sw: "Bajeti", en: "Budget" },
-  sketch: { sw: "Mchoro", en: "Sketch" },
   needProfile: { sw: "Tengeneza wasifu wa mbunifu ili uone maombi.", en: "Create a designer profile to see requests." },
   profile: { sw: "Wasifu", en: "Profile" },
   new: { sw: "Omba ramani maalum", en: "Request a custom plan" },
@@ -117,6 +117,7 @@ export default function RequestsClient() {
                   <p className="plan-inline"><span className={`plan-badge is-${req.status}`}>{c(T.status[req.status])}</span><span className="plan-fine">{timeAgo(req.created_at)}</span></p>
                   <p className="plan-text mt-1">{summary(req, c)}</p>
                   {req.style_notes ? <p className="plan-fine">{req.style_notes}</p> : null}
+                  <AttachmentList requestId={req.id} items={req.attachments} />
                   <div className="plan-quotes">
                     {!req.quotes?.length ? <p className="plan-fine">{c(T.noQuotes)}</p> : null}
                     {(req.quotes || []).slice().sort((a, b) => a.price - b.price).map((q) => (
@@ -161,7 +162,7 @@ export default function RequestsClient() {
                   <p className="plan-fine">{timeAgo(req.created_at)}{req.timeline ? ` · ${req.timeline}` : ""}</p>
                   <p className="plan-text mt-1">{summary(req, c)}</p>
                   {req.style_notes ? <p className="plan-fine">{req.style_notes}</p> : null}
-                  {req.sketch_url ? <a className="plan-link-btn" href={req.sketch_url} target="_blank" rel="noreferrer">{c(T.sketch)}</a> : null}
+                  <AttachmentList requestId={req.id} items={req.attachments} />
                   {req.my_quote ? <p className="plan-fine mt-1">{c(T.yourQuote, { p: formatPrice(req.my_quote.price), d: req.my_quote.days })}</p> : null}
                   <button
                     type="button"

@@ -3,6 +3,8 @@ import test from "node:test";
 import { plotFit } from "./fit.ts";
 import { activeCount, EMPTY_FILTERS, fromQuery, looksLikePlanSearch, toggle, toQuery } from "./filters.ts";
 import { emptyDraft, firstBadStep, fromPlan, stepErrors, toPayload } from "./wizard.ts";
+import { friendlyError } from "./errors.ts";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, attachmentProblem } from "./attachments.ts";
 
 const house = { footprint_w: 12, footprint_d: 10 };
 
@@ -152,4 +154,22 @@ test("wizard rebuilds a draft from a saved plan", () => {
   assert.equal(draft.packages[0].license, "study_set");
   assert.equal(draft.declarations.author, true);
   assert.equal(draft.declarations.terms, false);
+});
+
+test("rate limit and quarantine errors read well in both languages", () => {
+  assert.equal(friendlyError(429, "Too many attempts. Try again in 7 min", "sw"), "Umejaribu mara nyingi kwa muda mfupi. Jaribu tena baada ya dakika 7.");
+  assert.equal(friendlyError(429, "Too many attempts. Try again in 7 min", "en"), "Too many tries in a short time. Please try again in 7 min.");
+  assert.match(friendlyError(429, "Download limit reached", "sw"), /kikomo cha kupakua/);
+  assert.match(friendlyError(409, "This file is still being checked", "sw"), /^Faili inakaguliwa/);
+  assert.match(friendlyError(410, "This file was blocked by the safety scan", "en"), /blocked/);
+  assert.equal(friendlyError(400, "Choose a region", "sw"), "Choose a region");
+});
+
+test("attachments: images and PDF only, 10 MB, three files", () => {
+  assert.equal(attachmentProblem({ name: "kiwanja.JPG", size: 1000 }, 0), "");
+  assert.equal(attachmentProblem({ name: "hati.pdf", size: 1000 }, 2), "");
+  assert.equal(attachmentProblem({ name: "map.svg", size: 10 }, 0), "type");
+  assert.equal(attachmentProblem({ name: "setup.exe", size: 10 }, 0), "type");
+  assert.equal(attachmentProblem({ name: "big.png", size: MAX_ATTACHMENT_BYTES + 1 }, 0), "size");
+  assert.equal(attachmentProblem({ name: "a.png", size: 1 }, MAX_ATTACHMENTS), "count");
 });

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 import os
 import re
+import socket
+import struct
 import zipfile
+import zlib
 from dataclasses import dataclass
 
 from app.plans import config as C
@@ -22,14 +26,18 @@ PURPOSES = {
     "image": {".jpg", ".jpeg", ".png", ".webp"},
     "preview": {".jpg", ".jpeg", ".png", ".webp", ".pdf"},
     "document": {".jpg", ".jpeg", ".png", ".pdf"},
+    "attachment": {".jpg", ".jpeg", ".png", ".webp", ".pdf"},
     "deliverable": {".pdf", ".dwg", ".dxf", ".zip"},
 }
 LIMITS = {
     "image": C.MAX_IMAGE_BYTES,
     "preview": C.MAX_PREVIEW_PDF_BYTES,
     "document": C.MAX_REG_DOC_BYTES,
+    "attachment": C.MAX_ATTACHMENT_BYTES,
     "deliverable": C.MAX_DELIVERABLE_BYTES,
 }
+ARCHIVE_EXT = {".zip", ".rar", ".7z", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".cab", ".jar", ".apk"}
+log = logging.getLogger("jengo.plans")
 EXECUTABLE_EXT = {
     ".exe", ".dll", ".bat", ".cmd", ".com", ".msi", ".scr", ".ps1", ".sh", ".js", ".jar", ".vbs",
     ".apk", ".app", ".bin", ".elf", ".py", ".php", ".html", ".htm", ".svg", ".lnk", ".iso", ".dmg",
@@ -94,40 +102,215 @@ EXPECTED = {
 }
 
 
-def _zip_is_safe(data: bytes) -> bool:
+# ---------------------------------------------------------------- strict content checks
+
+# Names that make a PDF run code, open other programs or carry hidden files.
+PDF_ACTIVE = re.compile(rb"/(JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA|SubmitForm|ImportData)(?![A-Za-z0-9])")
+PDF_STREAM = re.compile(rb"stream\r?\n")
+PDF_HEX_NAME = re.compile(rb"#([0-9A-Fa-f]{2})")
+
+
+def _unhex_names(chunk: bytes) -> bytes:
+    """PDF names may hide letters as #xx (/J#61vaScript). Decode them before matching."""
+    return PDF_HEX_NAME.sub(lambda m: bytes([int(m.group(1), 16)]), chunk)
+
+
+def pdf_problems(data: bytes) -> list[str]:
+    """Reasons to refuse a PDF. Checks the raw file and every Flate stream (object streams too)."""
+    problems: list[str] = []
+    if not data.startswith(b"%PDF-"):
+        return ["not a pdf"]
+    if b"%%EOF" not in data[-2048:]:
+        problems.append("truncated")
+    found = {m.group(1).decode() for m in PDF_ACTIVE.finditer(_unhex_names(data))}
+    streams = 0
+    for match in PDF_STREAM.finditer(data):
+        streams += 1
+        if streams > C.PDF_MAX_STREAMS:
+            problems.append("too many streams")
+            break
+        start = match.end()
+        stop = data.find(b"endstream", start)
+        if stop < 0:
+            break
+        raw = data[start:stop]
+        try:
+            inflated = zlib.decompressobj().decompress(raw, 8 * C.MB)
+        except zlib.error:
+            continue
+        found |= {m.group(1).decode() for m in PDF_ACTIVE.finditer(_unhex_names(inflated))}
+    problems.extend(f"active:{name}" for name in sorted(found))
+    return problems
+
+
+def zip_problems(data: bytes) -> list[str]:
+    """Reasons to refuse an archive: traversal, links, encryption, nesting, executables, bombs."""
+    problems: list[str] = []
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            infos = archive.infolist()
+            if len(infos) > C.ZIP_MAX_ENTRIES:
+                return ["too many entries"]
             total = 0
-            for info in archive.infolist():
-                name = info.filename.lower()
-                if name.startswith("/") or ".." in name.split("/"):
-                    return False
-                if os.path.splitext(name)[1] in EXECUTABLE_EXT or name.endswith(".zip"):
-                    return False
+            for info in infos:
+                name = info.filename.replace("\\", "/")
+                lower = name.lower()
+                parts = [p for p in lower.split("/") if p]
+                if name.startswith("/") or ".." in parts or re.match(r"^[a-z]:", lower):
+                    problems.append("path")
+                if len(parts) > C.ZIP_MAX_DEPTH:
+                    problems.append("depth")
+                if info.flag_bits & 0x1:
+                    problems.append("encrypted")
+                if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                    problems.append("symlink")
+                ext = os.path.splitext(lower)[1]
+                if ext in EXECUTABLE_EXT:
+                    problems.append("executable")
+                if ext in ARCHIVE_EXT:
+                    problems.append("nested archive")
                 total += info.file_size
-                if total > C.MAX_DELIVERABLE_BYTES * 4:
-                    return False
-                if info.file_size and not info.is_dir():
-                    with archive.open(info) as handle:
-                        head = handle.read(4)
+                if total > C.ZIP_MAX_TOTAL:
+                    problems.append("too large when unpacked")
+                if info.compress_size and info.file_size > C.MB and info.file_size / info.compress_size > C.ZIP_MAX_RATIO:
+                    problems.append("compression ratio")
+                if problems:
+                    break
+                if info.is_dir() or not info.file_size:
+                    continue
+                with archive.open(info) as handle:
+                    head = handle.read(8)
                     if any(head.startswith(m) for m in EXECUTABLE_MAGIC):
-                        return False
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError):
-        return False
-    return True
+                        problems.append("executable")
+                        break
+                    if ext == ".pdf":
+                        body = head + handle.read(C.MAX_DELIVERABLE_BYTES)
+                        if pdf_problems(body):
+                            problems.append("pdf active content")
+                            break
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error):
+        return ["unreadable"]
+    return sorted(set(problems))
 
 
-def scan_for_viruses(data: bytes, name: str) -> bool:
-    """Hook for a real scanner. Return False to reject. The default allows the file."""
-    return True
+def _image_too_big(data: bytes) -> bool:
+    Image, _, _, _ = _pil()
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            w, h = image.size
+    except Exception:
+        return True
+    return w * h > C.MAX_IMAGE_PIXELS
 
 
-_scanner = scan_for_viruses
+# ---------------------------------------------------------------- virus scanning
 
 
-def set_scanner(fn) -> None:
+class ScannerUnavailable(Exception):
+    pass
+
+
+class Scanner:
+    """Plug a real scanner in with set_scanner(). scan() returns "clean" or "rejected"
+    and raises ScannerUnavailable when it cannot answer."""
+
+    name = "scanner"
+
+    def scan(self, data: bytes, filename: str) -> str:
+        raise NotImplementedError
+
+
+class ClamdScanner(Scanner):
+    """Self-hosted ClamAV over the clamd INSTREAM protocol (CLAMD_HOST, CLAMD_PORT)."""
+
+    name = "clamav"
+
+    def __init__(self, host: str, port: int = 3310, timeout: float = 30.0):
+        self.host, self.port, self.timeout = host, port, timeout
+
+    def scan(self, data: bytes, filename: str) -> str:
+        try:
+            with socket.create_connection((self.host, self.port), timeout=self.timeout) as conn:
+                conn.sendall(b"zINSTREAM\0")
+                view = memoryview(data)
+                for offset in range(0, len(data), 64 * 1024):
+                    chunk = view[offset : offset + 64 * 1024]
+                    conn.sendall(struct.pack("!L", len(chunk)) + chunk)
+                conn.sendall(struct.pack("!L", 0))
+                reply = b""
+                while not reply.endswith(b"\0"):
+                    part = conn.recv(4096)
+                    if not part:
+                        break
+                    reply += part
+        except OSError as exc:
+            raise ScannerUnavailable(str(exc)) from exc
+        text = reply.rstrip(b"\0").decode(errors="replace")
+        if text.endswith("OK"):
+            return "clean"
+        if text.endswith("FOUND"):
+            return "rejected"
+        raise ScannerUnavailable(text[:120] or "no answer")
+
+
+class _CallableScanner(Scanner):
+    name = "custom"
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def scan(self, data, filename):
+        result = self.fn(data, filename)
+        if result is True or result == "clean":
+            return "clean"
+        if result is False or result == "rejected":
+            return "rejected"
+        raise ScannerUnavailable("scanner gave no answer")
+
+
+_scanner: Scanner | None = None
+
+
+def set_scanner(scanner) -> None:
+    """Install a scanner object, a function (data, name) -> bool, or None to remove it."""
     global _scanner
-    _scanner = fn
+    if scanner is None or isinstance(scanner, Scanner):
+        _scanner = scanner
+    else:
+        _scanner = _CallableScanner(scanner)
+
+
+def configured_scanner() -> Scanner | None:
+    if _scanner is not None:
+        return _scanner
+    host = (os.environ.get("CLAMD_HOST") or "").strip()
+    if host:
+        try:
+            port = int(os.environ.get("CLAMD_PORT") or 3310)
+        except ValueError:
+            port = 3310
+        return ClamdScanner(host, port)
+    return None
+
+
+def scan(data: bytes, filename: str) -> tuple[str, str]:
+    """Scan status for an upload: ("clean" | "pending" | "rejected", note).
+
+    required: without a working scanner the file stays "pending" (quarantine).
+    optional: scan when a scanner exists, otherwise accept.
+    disabled: accept without scanning (local development only)."""
+    mode = C.scanner_mode()
+    if mode == "disabled":
+        return "clean", "scan disabled"
+    scanner = configured_scanner()
+    if scanner is None:
+        return ("pending", "no scanner configured") if mode == "required" else ("clean", "no scanner configured")
+    try:
+        result = scanner.scan(data, filename)
+    except ScannerUnavailable as exc:
+        log.warning("plan file scanner unavailable: %s", str(exc)[:120])
+        return ("pending", "scanner unavailable") if mode == "required" else ("clean", "scanner unavailable")
+    return result, scanner.name
 
 
 def check_upload(name: str, declared_mime: str, data: bytes, purpose: str) -> Checked:
@@ -159,10 +342,12 @@ def check_upload(name: str, declared_mime: str, data: bytes, purpose: str) -> Ch
     }[ext]
     if declared and declared not in allowed_declared:
         raise Invalid("file", "The file type does not match")
-    if ext == ".zip" and not _zip_is_safe(data):
+    if ext == ".zip" and zip_problems(data):
         raise Invalid("file", "The archive contains files that are not allowed")
-    if not _scanner(data, clean):
-        raise Invalid("file", "The file did not pass the safety scan")
+    if ext == ".pdf" and pdf_problems(data):
+        raise Invalid("file", "This PDF has scripts, attachments or is damaged. Export it again as a plain PDF")
+    if EXPECTED[ext].startswith("image/") and _image_too_big(data):
+        raise Invalid("file", "The picture is too large or damaged")
     return Checked(name=clean, ext=ext, mime=EXPECTED[ext], data=data)
 
 
@@ -174,6 +359,7 @@ def _pil():
         from PIL import Image, ImageDraw, ImageFont, ImageOps
     except ImportError as exc:  # pragma: no cover - deploy installs Pillow
         raise Invalid("file", "Image processing is not available") from exc
+    Image.MAX_IMAGE_PIXELS = C.MAX_IMAGE_PIXELS
     return Image, ImageDraw, ImageFont, ImageOps
 
 
@@ -258,6 +444,14 @@ def to_jpeg(image, quality: int = 72) -> bytes:
 def preview_images(checked: Checked, code: str) -> list[bytes]:
     """Watermarked low-resolution JPEGs. The original never leaves the server."""
     return [to_jpeg(watermark(page, code)) for page in _pages(checked)]
+
+
+def clean_image(checked: Checked, max_side: int = 2400) -> tuple[bytes, str, str]:
+    """Rebuild an uploaded picture from its pixels: no EXIF, GPS or trailing data survives.
+    Returns (bytes, extension, mime)."""
+    page = _pages(checked)[0]
+    page.thumbnail((max_side, max_side))
+    return to_jpeg(page, 85), ".jpg", "image/jpeg"
 
 
 def public_image(checked: Checked, max_side: int = 1800) -> bytes:
