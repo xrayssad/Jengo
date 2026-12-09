@@ -188,7 +188,7 @@ export function fetchDashboard() {
     totals: { plans: number; published: number; views: number; saves: number; inquiries: number };
     response: string;
     response_minutes: number | null;
-    inquiries: { id: string; plan_id: string; plan_title: string; channel: string; message: string; buyer_name: string; buyer_phone: string; created_at: string }[];
+    inquiries: { id: string; plan_id: string; plan_title: string; channel: string; message: string; buyer_id?: string; buyer_name: string; buyer_phone: string; created_at: string }[];
   }>("/plans-dashboard");
 }
 
@@ -231,8 +231,36 @@ export function savePlan(id: string, on: boolean) {
   return send<{ saved: boolean; saves_count: number }>(`/plans/${id}/save`, json({ on }));
 }
 
-export function inquirePlan(id: string, channel: "call" | "whatsapp" | "message", message = "") {
-  return send<{ ok: boolean; phone: string; whatsapp: string }>(`/plans/${id}/inquiries`, json({ channel, message }));
+export function inquirePlan(id: string, channel: "call" | "whatsapp") {
+  return send<{ ok: boolean; phone: string; whatsapp: string }>(`/plans/${id}/inquiries`, json({ channel }));
+}
+
+export type PlanChatMessage = { id: string; body: string; created_at: string; mine: boolean; sender_id: string; sender_name: string };
+
+export type PlanChat = {
+  plan: { id: string; code: string; title: string; cover_url: string | null; price_from: number | null; status: string };
+  seller_id: string;
+  peer: { id: string; name: string };
+  blocked: boolean;
+  blocked_by_me: boolean;
+  items: PlanChatMessage[];
+};
+
+export function fetchPlanChat(id: string, peer = "") {
+  return send<PlanChat>(`/plans/${id}/chat${peer ? `?peer=${encodeURIComponent(peer)}` : ""}`);
+}
+
+export function sendPlanChat(id: string, body: string, peer = "") {
+  return send<PlanChatMessage>(`/plans/${id}/chat`, json({ body, peer_id: peer }));
+}
+
+/** Plan conversations shaped like /inbox items, merged into Messages when the flag is on. */
+export function fetchPlanChats() {
+  return send<{ items: Array<{ id: string; thread_key: string; kind: string; body: string; created_at: string; mine: boolean; title: string; href: string; plan_id: string }> }>("/plan-chats");
+}
+
+export function blockPlanPerson(userId: string, on: boolean) {
+  return send<{ blocked: boolean }>("/plan-chat/blocks", json({ user_id: userId, on }));
 }
 
 export function fetchDesigners(query = "") {
@@ -327,7 +355,7 @@ export function closePlanRequest(requestId: string) {
   return send<{ ok: boolean }>(`/plan-requests/${requestId}/close`, { method: "POST" });
 }
 
-export function reportPlanTarget(body: { target_type: "plan" | "designer"; target_id: string; reason: string; note?: string }) {
+export function reportPlanTarget(body: { target_type: "plan" | "designer" | "user"; target_id: string; reason: string; note?: string }) {
   return send<{ ok: boolean }>("/plan-reports", json(body));
 }
 

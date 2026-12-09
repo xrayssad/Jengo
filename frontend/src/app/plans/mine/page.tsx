@@ -36,7 +36,8 @@ const T = {
   inbox: { sw: "Maulizo ya wateja", en: "Buyer inquiries" },
   noLeads: { sw: "Bado hakuna maulizo.", en: "No inquiries yet." },
   requests: { sw: "Maombi ya ramani maalum", en: "Custom plan requests" },
-  channel: { call: { sw: "Simu", en: "Call" }, whatsapp: { sw: "WhatsApp", en: "WhatsApp" }, message: { sw: "Ujumbe", en: "Message" } },
+  channel: { call: { sw: "Simu", en: "Call" }, whatsapp: { sw: "WhatsApp", en: "WhatsApp" }, message: { sw: "Ujumbe", en: "Message" }, chat: { sw: "Chat", en: "Chat" } },
+  reply: { sw: "Jibu kwenye chat", en: "Reply in chat" },
   response: { sw: "Muda wa kujibu", en: "Response time" },
   minutes: { sw: "dakika {n}", en: "{n} min" },
 };
@@ -133,10 +134,11 @@ export default function MyPlansPage() {
               <ul className="plan-leads">
                 {dash.inquiries.map((lead) => (
                   <li key={lead.id}>
-                    <p><strong>{lead.buyer_name || "—"}</strong> · {c(T.channel[lead.channel as "call" | "whatsapp" | "message"] || T.channel.message)} · {timeAgo(lead.created_at)}</p>
+                    <p><strong>{lead.buyer_name || "—"}</strong> · {c(T.channel[lead.channel as keyof typeof T.channel] || T.channel.message)} · {timeAgo(lead.created_at)}</p>
                     <p className="plan-fine">{lead.plan_title}</p>
                     {lead.message ? <p className="plan-text">{lead.message}</p> : null}
                     {lead.buyer_phone ? <a className="plan-link-btn" href={phoneTelHref(lead.buyer_phone)}>{lead.buyer_phone}</a> : null}
+                    {lead.channel === "chat" && lead.buyer_id ? <Link className="plan-link-btn" href={`/plans/${lead.plan_id}/chat?peer=${encodeURIComponent(lead.buyer_id)}`}>{c(T.reply)}</Link> : null}
                   </li>
                 ))}
               </ul>

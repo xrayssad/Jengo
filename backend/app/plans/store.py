@@ -33,6 +33,10 @@ class Store:
         rows = self.select(table, {"id": row_id}, limit=1)
         return rows[0] if rows else None
 
+    def select_like(self, table: str, column: str, pattern: str, eq: dict | None = None, *, order: str | None = None, desc: bool = True, limit: int = 200) -> list[dict]:
+        """SQL LIKE on one text column (% is the only wildcard used)."""
+        raise NotImplementedError
+
     def insert(self, table: str, row: dict) -> dict:
         raise NotImplementedError
 
@@ -105,6 +109,13 @@ class MemoryStore(Store):
         self.people: dict[str, dict] = {}
         self.lock = threading.RLock()
         self.clock = lambda: datetime.now(timezone.utc)
+
+    def select_like(self, table, column, pattern, eq=None, *, order=None, desc=True, limit=200):
+        import re
+
+        rx = re.compile("^" + ".*".join(re.escape(part) for part in pattern.split("%")) + "$", re.S)
+        rows = [r for r in self.select(table, eq, order=order, desc=desc, limit=100000) if rx.match(str(r.get(column) or ""))]
+        return rows[:limit]
 
     def _find(self, table: str, row_id: str) -> dict | None:
         return next((r for r in self._rows(table) if r.get("id") == row_id), None)
@@ -305,6 +316,14 @@ class SupabaseStore(Store):
             if not values:
                 return []
             query = query.in_(column, list(values))
+        if order:
+            query = query.order(order, desc=desc)
+        return list(query.limit(limit).execute().data or [])
+
+    def select_like(self, table, column, pattern, eq=None, *, order=None, desc=True, limit=200):
+        query = self._db().table(table).select("*").like(column, pattern)
+        for key, value in (eq or {}).items():
+            query = query.eq(key, value)
         if order:
             query = query.order(order, desc=desc)
         return list(query.limit(limit).execute().data or [])

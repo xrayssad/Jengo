@@ -12,6 +12,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { fetchPlans, type Plan } from "@/lib/plans/api";
 import { activeCount, fromQuery, SORTS, toQuery, type PlanFilters } from "@/lib/plans/filters";
 import { UI } from "@/lib/plans/copy";
+import { afterSheet } from "@/lib/plans/afterSheet";
 import "@/components/plans/plans.css";
 
 const SORT_COPY: Record<PlanFilters["sort"], { sw: string; en: string }> = {
@@ -24,13 +25,6 @@ const SORT_COPY: Record<PlanFilters["sort"], { sw: string; en: string }> = {
 };
 
 /** A sheet adds a history entry. Write the URL only after that entry is gone, or Back would restore old filters. */
-function afterSheet(run: () => void) {
-  if (window.history.state?.jengoSheet) {
-    window.addEventListener("popstate", () => window.setTimeout(run, 0), { once: true });
-  } else {
-    run();
-  }
-}
 
 export default function PlansClient() {
   const router = useRouter();

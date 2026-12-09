@@ -333,11 +333,10 @@ def inquire(plan_id: str, request: Request, payload: dict = Body(...), user=Depe
     if str(row.get("seller_id")) == str(user.id):
         raise HTTPException(status_code=400, detail="This is your plan")
     gate("inquiry", request, user)
-    channel = R.choice(payload.get("channel"), {"call", "whatsapp", "message"}) or "message"
-    message = R.text(payload.get("message"), 1000)
-    if channel == "message" and len(message) < 3:
-        raise HTTPException(status_code=400, detail="Write a message")
-    _, count = store().record_inquiry(plan_id, str(row.get("seller_id")), user.id, channel, message)
+    channel = R.choice(payload.get("channel"), {"call", "whatsapp"})
+    if not channel:
+        raise HTTPException(status_code=400, detail="Written questions go through the chat")
+    _, count = store().record_inquiry(plan_id, str(row.get("seller_id")), user.id, channel, "")
     profile = _designer(str(row.get("seller_id"))) or {}
     return {"ok": True, "inquiries_count": count, "phone": profile.get("phone") or "", "whatsapp": profile.get("whatsapp") or ""}
 
@@ -684,6 +683,7 @@ def dashboard(user=Depends(current_user)):
                 "plan_title": titles.get(str(i.get("plan_id")), ""),
                 "channel": i.get("channel"),
                 "message": i.get("message"),
+                "buyer_id": i.get("buyer_id"),
                 "buyer_name": (buyers.get(str(i.get("buyer_id"))) or {}).get("full_name") or "",
                 "buyer_phone": (buyers.get(str(i.get("buyer_id"))) or {}).get("phone") or "",
                 "created_at": i.get("created_at"),
@@ -1077,18 +1077,176 @@ def close_request(request_id: str, user=Depends(current_user)):
     return {"ok": True, "status": "closed"}
 
 
+# ---------------------------------------------------------------- plan chat
+# Plan conversations live in the app's existing chat table (jengo_messages) with
+# kind "plan_dm" and thread key plan_dm:<plan>:<user a>:<user b>, so they reuse the
+# chat notifications. Blocks (plan_blocks) stop new messages in either direction.
+
+
+def _thread_key(plan_id: str, a: str, b: str) -> str:
+    x, y = sorted([str(a), str(b)])
+    return f"plan_dm:{plan_id}:{x}:{y}"
+
+
+def _my_threads(uid: str, limit: int = 500) -> list[dict]:
+    """Plan chat messages in threads that include this user (ids are in the thread key)."""
+    rows = store().select_like("jengo_messages", "thread_key", f"plan_dm:%{uid}%", {"kind": "plan_dm"}, order="created_at", desc=True, limit=limit)
+    return [r for r in rows if uid in str(r.get("thread_key") or "").split(":")[2:]]
+
+
+def _shared_threads(a: str, b: str) -> list[dict]:
+    return [r for r in _my_threads(a) if b in str(r.get("thread_key") or "").split(":")[2:]]
+
+
+def _blocked(a: str, b: str) -> tuple[bool, bool]:
+    """(a blocked b, b blocked a)."""
+    mine = bool(store().select("plan_blocks", {"blocker_id": a, "blocked_id": b}, limit=1))
+    theirs = bool(store().select("plan_blocks", {"blocker_id": b, "blocked_id": a}, limit=1))
+    return mine, theirs
+
+
+def _chat_parties(plan_id: str, user, peer: str) -> tuple[dict, str, str]:
+    """(plan row, seller id, the other person). Buyers talk to the seller; sellers pick a buyer."""
+    row = _plan_or_404(plan_id)
+    seller = str(row.get("seller_id"))
+    if str(user.id) == seller:
+        other = (peer or "").strip()
+        if not other or other == seller:
+            raise HTTPException(status_code=400, detail="Choose who to message")
+        if not store().select("jengo_messages", {"thread_key": _thread_key(plan_id, seller, other)}, limit=1):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return row, seller, other
+    key = _thread_key(plan_id, seller, user.id)
+    if row.get("status") != "published" and not store().select("jengo_messages", {"thread_key": key}, limit=1):
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return row, seller, seller
+
+
+def _chat_message(row: dict, me: str, names: dict[str, dict]) -> dict:
+    sender = str(row.get("sender_id") or "")
+    person = names.get(sender) or {}
+    return {
+        "id": row.get("id"),
+        "thread_key": row.get("thread_key"),
+        "kind": "plan_dm",
+        "sender_id": sender,
+        "body": row.get("body"),
+        "created_at": row.get("created_at"),
+        "mine": sender == me,
+        "sender_name": person.get("full_name") or person.get("username") or "",
+    }
+
+
+def _plan_card(row: dict) -> dict:
+    return {"id": row.get("id"), "code": row.get("code"), "title": row.get("title"), "cover_url": row.get("cover_url"), "price_from": row.get("price_from"), "status": row.get("status")}
+
+
+@router.get("/plans/{plan_id}/chat")
+def plan_chat(plan_id: str, peer: str = "", user=Depends(current_user)):
+    row, seller, other = _chat_parties(plan_id, user, peer)
+    key = _thread_key(plan_id, user.id, other)
+    rows = store().select("jengo_messages", {"thread_key": key}, order="created_at", desc=False, limit=200)
+    names = store().profiles([str(user.id), other])
+    blocked_by_me, blocked_me = _blocked(str(user.id), other)
+    seller_card = _sellers([seller]).get(seller) or {}
+    person = names.get(other) or {}
+    return {
+        "plan": _plan_card(row),
+        "seller_id": seller,
+        "peer": {"id": other, "name": seller_card.get("name") if other == seller else (person.get("full_name") or person.get("username") or "")},
+        "blocked_by_me": blocked_by_me,
+        "blocked": blocked_by_me or blocked_me,
+        "items": [_chat_message(r, str(user.id), names) for r in rows],
+    }
+
+
+@router.post("/plans/{plan_id}/chat")
+def send_plan_chat(plan_id: str, request: Request, payload: dict = Body(...), user=Depends(current_user)):
+    peer = R.text(payload.get("peer_id"), 64)
+    body = str(payload.get("body") or "").strip()[: C.MAX_MESSAGE_CHARS]
+    if not body:
+        raise HTTPException(status_code=400, detail="Write a message")
+    row, seller, other = _chat_parties(plan_id, user, peer)
+    if any(_blocked(str(user.id), other)):
+        raise HTTPException(status_code=403, detail="You can't message this person")
+    gate("chat", request, user)
+    key = _thread_key(plan_id, user.id, other)
+    saved = store().insert("jengo_messages", {"thread_key": key, "kind": "plan_dm", "sender_id": user.id, "body": body, "booking_id": None, "listing_id": None})
+    if str(user.id) != seller:
+        # Counts once per buyer, plan and day, in the same statement as the insert.
+        store().record_inquiry(plan_id, seller, str(user.id), "chat", body[:300])
+    try:
+        from app import mqtt_bus
+
+        mqtt_bus.notify_users([other], {"type": "chat", "thread_key": key, "id": saved.get("id") or ""})
+    except Exception:
+        log.warning("plan chat notify failed")
+    return _chat_message(saved, str(user.id), store().profiles([str(user.id)]))
+
+
+@router.get("/plan-chats")
+def my_plan_chats(user=Depends(current_user)):
+    """Latest message of each plan conversation the user is in, shaped like /inbox items."""
+    me = str(user.id)
+    rows = _my_threads(me)
+    latest: dict[str, dict] = {}
+    for r in rows:
+        latest.setdefault(str(r.get("thread_key")), r)
+    plans = {str(p.get("id")): p for p in store().select("plans", within=("id", sorted({k.split(":")[1] for k in latest})), limit=500)} if latest else {}
+    items = []
+    for key, r in latest.items():
+        parts = key.split(":")
+        if len(parts) < 4 or me not in parts[2:]:
+            continue
+        plan_id = parts[1]
+        peer = next((p for p in parts[2:] if p != me), "")
+        plan = plans.get(plan_id) or {}
+        selling_this = str(plan.get("seller_id")) == me
+        items.append({
+            **_chat_message(r, me, {}),
+            "title": plan.get("title") or "Ramani",
+            "href": f"/plans/{plan_id}/chat" + (f"?peer={peer}" if selling_this else ""),
+            "plan_id": plan_id,
+        })
+    return {"items": items[:80]}
+
+
+@router.post("/plan-chat/blocks")
+def block_person(request: Request, payload: dict = Body(...), user=Depends(current_user)):
+    other = R.text(payload.get("user_id"), 64)
+    if not other or other == user.id:
+        raise HTTPException(status_code=400, detail="Choose someone")
+    if not _shared_threads(str(user.id), other):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    gate("block", request, user)
+    on = payload.get("on") is not False
+    existing = store().select("plan_blocks", {"blocker_id": user.id, "blocked_id": other}, limit=1)
+    if on and not existing:
+        store().insert("plan_blocks", {"blocker_id": user.id, "blocked_id": other})
+    elif not on and existing:
+        store().delete("plan_blocks", {"blocker_id": user.id, "blocked_id": other})
+    _audit(user.id, "block" if on else "unblock", "user", other)
+    return {"blocked": on}
+
+
 # ---------------------------------------------------------------- reports and takedown
 
 
 @router.post("/plan-reports")
 def report(request: Request, payload: dict = Body(...), user=Depends(current_user)):
     gate("report", request, user)
-    target_type = R.choice(payload.get("target_type"), {"plan", "designer"})
+    target_type = R.choice(payload.get("target_type"), {"plan", "designer", "user"})
     reason = R.choice(payload.get("reason"), C.REPORT_REASONS)
     target_id = R.text(payload.get("target_id"), 64)
     if not target_type or not reason or not target_id:
         raise HTTPException(status_code=400, detail="Choose what is wrong")
-    exists = store().get("plans", target_id) if target_type == "plan" else _designer(target_id)
+    if target_type == "plan":
+        exists = store().get("plans", target_id)
+    elif target_type == "designer":
+        exists = _designer(target_id)
+    else:
+        # A person met in a plan chat: they must share a conversation with the reporter.
+        exists = target_id != user.id and bool(_shared_threads(user.id, target_id))
     if not exists:
         raise HTTPException(status_code=404, detail="Not found")
     saved = store().insert(

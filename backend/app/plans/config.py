@@ -79,7 +79,8 @@ REGIONS = {
     "Tabora", "Tanga", "Unguja", "Pemba",
 }
 
-REPORT_REASONS = {"copyright", "copied_design", "misleading_registration", "scam", "other"}
+REPORT_REASONS = {"copyright", "copied_design", "misleading_registration", "scam", "harassment", "spam", "other"}
+MAX_MESSAGE_CHARS = 2000
 REQUEST_STATUSES = {"open", "closed", "awarded"}
 QUOTE_STATUSES = {"sent", "accepted", "declined", "withdrawn"}
 

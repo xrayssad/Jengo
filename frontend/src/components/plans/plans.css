@@ -1019,3 +1019,14 @@
 .plan-tabs.is-three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+
+.plan-chat-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.plan-chat-blank {
+  display: block;
+  overflow: hidden;
+}

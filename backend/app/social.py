@@ -192,6 +192,9 @@ def inbox_for(user_id: str) -> list[dict]:
         title = "Message"
         href = ""
         kind = row.get("kind")
+        if kind == "plan_dm":
+            # Ramani conversations come from /plan-chats with their own links.
+            continue
         if kind == "booking" and row.get("booking_id"):
             title = "Request"
             href = f"/bookings/{row['booking_id']}/chat"

@@ -163,7 +163,16 @@ export const REPORT_REASONS: Record<string, Copy> = {
   copied_design: { sw: "Ramani imenakiliwa", en: "Copied design" },
   misleading_registration: { sw: "Usajili wa kupotosha", en: "Misleading registration claim" },
   scam: { sw: "Utapeli", en: "Scam" },
+  harassment: { sw: "Matusi au unyanyasaji", en: "Abuse or harassment" },
+  spam: { sw: "Ujumbe taka", en: "Spam" },
   other: { sw: "Nyingine", en: "Other" },
+};
+
+/** Which reasons fit each report target. */
+export const REPORT_REASONS_FOR: Record<"plan" | "designer" | "user", string[]> = {
+  plan: ["copyright", "copied_design", "misleading_registration", "scam", "other"],
+  designer: ["copyright", "copied_design", "misleading_registration", "scam", "other"],
+  user: ["harassment", "scam", "spam", "other"],
 };
 
 export const REGIONS = [
@@ -226,6 +235,7 @@ export const UI = {
   call: { sw: "Piga simu", en: "Call" },
   whatsapp: { sw: "WhatsApp", en: "WhatsApp" },
   message: { sw: "Tuma ujumbe", en: "Message" },
+  ask: { sw: "Uliza bei", en: "Ask the price" },
   save: { sw: "Hifadhi", en: "Save" },
   saved: { sw: "Imehifadhiwa", en: "Saved" },
   report: { sw: "Ripoti", en: "Report" },

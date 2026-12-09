@@ -12,6 +12,8 @@ import { useInboxLive } from "@/components/MqttInbox";
 import MenuButton from "@/components/MenuButton";
 import { useT } from "@/lib/i18n";
 import { readScoped, writeScoped } from "@/lib/userScope";
+import { PLANS_ENABLED } from "@/lib/productFlags";
+import { fetchPlanChats } from "@/lib/plans/api";
 
 const HIDDEN = "inbox_hidden";
 const ARCHIVED = "inbox_archived";
@@ -60,9 +62,12 @@ export default function MessagesPage() {
 
   const load = (opts?: { quiet?: boolean }) => {
     if (!opts?.quiet && peekInbox().length === 0) setLoading(true);
-    fetchInbox()
-      .then((res) => {
-        setItems(res.items || []);
+    // Plan conversations join the list only when Ramani is on; with the flag off this is the old call.
+    const plans = PLANS_ENABLED ? fetchPlanChats().then((res) => res.items as ChatMessage[]).catch(() => [] as ChatMessage[]) : Promise.resolve([] as ChatMessage[]);
+    Promise.all([fetchInbox(), plans])
+      .then(([res, planItems]) => {
+        const merged = planItems.length ? [...(res.items || []), ...planItems].sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0)) : res.items || [];
+        setItems(merged);
         setError("");
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not open messages"))
@@ -165,7 +170,7 @@ export default function MessagesPage() {
                   <Link href={c.href || "/messages"} className="sheet block p-4">
                     <p className="text-xs font-semibold flex items-center gap-2" style={{ color: "var(--mocha)" }}>
                       {fresh ? <i className="unread-dot" aria-label={t("inbox.unread")} /> : null}
-                      {c.kind === "booking" ? "Request" : "Direct message"}
+                      {c.kind === "booking" ? "Request" : c.kind === "plan_dm" ? "Ramani" : "Direct message"}
                     </p>
                     <h2 className="name-line text-lg font-bold mt-1" style={{ color: "var(--ink)" }}>
                       <span className="truncate">{c.title || "Message"}</span>

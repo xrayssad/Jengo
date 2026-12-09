@@ -5,11 +5,11 @@ import { Flag } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
 import { getToken, redirectToLogin } from "@/lib/api";
 import { reportPlanTarget } from "@/lib/plans/api";
-import { REPORT_REASONS, UI } from "@/lib/plans/copy";
+import { REPORT_REASONS, REPORT_REASONS_FOR, UI } from "@/lib/plans/copy";
 import { usePlansCopy } from "./usePlansCopy";
 
-/** Report a plan or a designer. Reports land in the admin queue. */
-export default function ReportSheet({ targetType, targetId }: { targetType: "plan" | "designer"; targetId: string }) {
+/** Report a plan, a designer or a person met in a plan chat. Reports land in the admin queue. */
+export default function ReportSheet({ targetType, targetId, label }: { targetType: "plan" | "designer" | "user"; targetId: string; label?: string }) {
   const { c } = usePlansCopy();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -42,7 +42,7 @@ export default function ReportSheet({ targetType, targetId }: { targetType: "pla
         }}
       >
         <Flag size={14} aria-hidden />
-        {c(UI.report)}
+        {label || c(UI.report)}
       </button>
       <BottomSheet open={open} title={c(UI.report)} onClose={() => setOpen(false)}>
         {state === "sent" ? (
@@ -50,9 +50,9 @@ export default function ReportSheet({ targetType, targetId }: { targetType: "pla
         ) : (
           <div className="plan-form">
             <div className="wizard-chips">
-              {Object.entries(REPORT_REASONS).map(([key, label]) => (
+              {REPORT_REASONS_FOR[targetType].map((key) => (
                 <button key={key} type="button" className={reason === key ? "filter-chip is-on" : "filter-chip"} aria-pressed={reason === key} onClick={() => setReason(key)}>
-                  {c(label)}
+                  {c(REPORT_REASONS[key])}
                 </button>
               ))}
             </div>

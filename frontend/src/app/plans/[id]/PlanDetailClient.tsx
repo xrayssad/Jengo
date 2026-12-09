@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bookmark, BookmarkCheck, Check, Hammer, LandPlot, Boxes, Mail, MessageCircle, Pencil, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, Check, Hammer, LandPlot, Boxes, MessageCircle, MessageSquareText, Pencil, Phone, ShieldCheck } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
 import PhotoGallery from "@/components/PhotoGallery";
 import { DetailSkeleton } from "@/components/Skeletons";
@@ -32,6 +32,7 @@ import {
   VERIFIED_MARK,
 } from "@/lib/plans/copy";
 import { VIEW_DWELL_MS } from "@/lib/productFlags";
+import { afterSheet } from "@/lib/plans/afterSheet";
 import "@/components/plans/plans.css";
 
 const FACT = {
@@ -60,7 +61,7 @@ const FACT = {
   edit: { sw: "Hariri", en: "Edit" },
   draft: { sw: "Rasimu: wateja hawaioni bado", en: "Draft: buyers cannot see it yet" },
   msgTitle: { sw: "Tuma ujumbe kwa mbunifu", en: "Message the designer" },
-  sent: { sw: "Ujumbe umetumwa. Mbunifu atakujibu.", en: "Message sent. The designer will reply." },
+  noNumber: { sw: "Mbunifu huyu hajaweka namba. Muulize kwenye chat ya Jengo.", en: "This designer has no number listed. Ask in the Jengo chat." },
   services: { sw: "Huduma za ziada", en: "Extra services" },
   profile: { sw: "Angalia wasifu", en: "View profile" },
   permitNote: { sw: "Namba hizi zimetolewa na muuzaji.", en: "These numbers were given by the seller." },
@@ -74,10 +75,8 @@ export default function PlanDetailClient({ id }: { id: string }) {
   const [gone, setGone] = useState(false);
   const [saved, setSaved] = useState(false);
   const [views, setViews] = useState(0);
-  const [msgOpen, setMsgOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [msgState, setMsgState] = useState<"" | "sending" | "sent" | "error">("");
-  const [msgError, setMsgError] = useState("");
+  // Shown when a call or WhatsApp number is missing or the request fails; offers the chat instead.
+  const [contactNote, setContactNote] = useState<string | null>(null);
 
   useEffect(() => {
     let stop = false;
@@ -169,26 +168,18 @@ export default function PlanDetailClient({ id }: { id: string }) {
       const res = await inquirePlan(plan.id, channel);
       const number = channel === "whatsapp" ? res.whatsapp || res.phone : res.phone;
       if (!number) {
-        setMsgOpen(true);
+        setContactNote(c(FACT.noNumber));
         return;
       }
       window.location.href = channel === "whatsapp" ? phoneWaHref(number) : phoneTelHref(number);
     } catch (err) {
-      setMsgError(err instanceof Error ? err.message : "");
-      setMsgState("error");
-      setMsgOpen(true);
+      setContactNote(err instanceof Error ? err.message : "");
     }
   };
 
-  const sendMessage = async () => {
-    setMsgState("sending");
-    try {
-      await inquirePlan(plan.id, "message", message.trim());
-      setMsgState("sent");
-    } catch (err) {
-      setMsgState("error");
-      setMsgError(err instanceof Error ? err.message : "");
-    }
+  const openChat = () => {
+    if (needLogin()) return;
+    router.push(`/plans/${plan.id}/chat`);
   };
 
   const toggleSave = async () => {
@@ -436,42 +427,35 @@ export default function PlanDetailClient({ id }: { id: string }) {
             {saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
           </button>
           <div className="detail-cta-row">
-            <button type="button" className="detail-cta" onClick={() => contact("call")}>
+            <button type="button" className="detail-cta" onClick={openChat}>
+              <MessageSquareText size={16} />
+              {c(UI.ask)}
+            </button>
+            <button type="button" className="detail-cta detail-cta-secondary" aria-label={c(UI.call)} onClick={() => contact("call")}>
               <Phone size={16} />
-              {c(UI.call)}
             </button>
-            <button type="button" className="detail-cta detail-cta-secondary" onClick={() => contact("whatsapp")}>
+            <button type="button" className="detail-cta detail-cta-secondary" aria-label={c(UI.whatsapp)} onClick={() => contact("whatsapp")}>
               <MessageCircle size={16} />
-              {c(UI.whatsapp)}
-            </button>
-            <button
-              type="button"
-              className="detail-cta detail-cta-secondary"
-              aria-label={c(UI.message)}
-              onClick={() => {
-                if (needLogin()) return;
-                setMsgState("");
-                setMsgOpen(true);
-              }}
-            >
-              <Mail size={16} />
             </button>
           </div>
         </div>
       ) : null}
 
-      <BottomSheet open={msgOpen} title={c(FACT.msgTitle)} onClose={() => setMsgOpen(false)}>
-        {msgState === "sent" ? (
-          <p className="sheet-copy">{c(FACT.sent)}</p>
-        ) : (
-          <div className="plan-form">
-            <textarea className="wizard-input" rows={4} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} aria-label={c(UI.message)} />
-            {msgState === "error" && msgError ? <p className="wizard-error">{msgError}</p> : null}
-            <button type="button" className="btn-primary w-full" disabled={message.trim().length < 3 || msgState === "sending"} onClick={sendMessage}>
-              {c(UI.message)}
-            </button>
-          </div>
-        )}
+      <BottomSheet open={contactNote !== null} title={c(FACT.msgTitle)} onClose={() => setContactNote(null)}>
+        <div className="plan-form">
+          {contactNote ? <p className="sheet-copy">{contactNote}</p> : null}
+          <button
+            type="button"
+            className="btn-primary w-full"
+            onClick={() => {
+              // Register before closing: the sheet pops its history entry, then the chat opens.
+              afterSheet(openChat);
+              setContactNote(null);
+            }}
+          >
+            {c(UI.ask)}
+          </button>
+        </div>
       </BottomSheet>
     </main>
   );

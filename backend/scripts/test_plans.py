@@ -829,5 +829,89 @@ class RateLimitTests(Base):
             self.assertGreaterEqual(per_ip, per_user)
 
 
+class ChatTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.profile()
+        self.plan = self.published()
+        self.url = f"/plans/{self.plan['id']}/chat"
+
+    def say(self, uid, body="Bei ya PDF ni ngapi?", peer=""):
+        return self.client.post(self.url, json={"body": body, "peer_id": peer}, headers=auth(uid))
+
+    def test_buyer_opens_a_conversation_with_the_plan_card(self):
+        self.assertEqual(self.say("buyer").status_code, 200)
+        thread = self.client.get(self.url, headers=auth("buyer")).json()
+        self.assertEqual(thread["plan"]["title"], FULL_PLAN["title"])
+        self.assertIn("cover_url", thread["plan"])
+        self.assertIn("price_from", thread["plan"])
+        self.assertEqual(thread["peer"]["id"], "seller")
+        self.assertTrue(thread["items"][0]["mine"])
+        row = self.db.tables["jengo_messages"][0]
+        self.assertEqual(row["kind"], "plan_dm")
+        self.assertEqual(row["thread_key"], f"plan_dm:{self.plan['id']}:buyer:seller")
+        inbox = self.client.get("/plan-chats", headers=auth("seller")).json()["items"]
+        self.assertEqual(inbox[0]["href"], f"/plans/{self.plan['id']}/chat?peer=buyer")
+        self.assertEqual(self.client.get("/plan-chats", headers=auth("buyer")).json()["items"][0]["href"], f"/plans/{self.plan['id']}/chat")
+        reply = self.say("seller", "PDF ni TSh 350,000", peer="buyer")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(len(self.client.get(self.url, headers=auth("buyer")).json()["items"]), 2)
+
+    def test_inquiry_counts_once_per_buyer_per_day(self):
+        for _ in range(4):
+            self.say("buyer")
+        self.say("other")
+        self.say("seller", "Karibu", peer="buyer")
+        self.assertEqual(self.db.get("plans", self.plan["id"])["inquiries_count"], 2)
+        self.assertEqual(self.client.post(f"/plans/{self.plan['id']}/inquiries", json={"channel": "message", "message": "Hi there"}, headers=auth("buyer")).status_code, 400)
+        self.assertEqual(self.client.post(f"/plans/{self.plan['id']}/inquiries", json={"channel": "call"}, headers=auth("buyer")).status_code, 200)
+        self.assertEqual(self.db.get("plans", self.plan["id"])["inquiries_count"], 3)
+
+    def test_parallel_first_messages_count_each_buyer_once(self):
+        def send(uid):
+            return TestClient(self.app).post(self.url, json={"body": "Habari"}, headers=auth(uid))
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(send, [f"b{i}" for i in range(10)] * 3))
+        self.assertEqual(self.db.get("plans", self.plan["id"])["inquiries_count"], 10)
+        self.assertEqual(len(self.db.tables["jengo_messages"]), 30)
+
+    def test_conversations_stay_private(self):
+        self.say("buyer", "Siri yangu")
+        self.assertEqual(self.client.get(self.url, headers=auth("seller")).status_code, 400)
+        self.assertEqual(self.client.get(f"{self.url}?peer=stranger", headers=auth("seller")).status_code, 404)
+        stranger = self.client.get(self.url, headers=auth("stranger")).json()
+        self.assertEqual(stranger["items"], [])
+        self.assertEqual(self.client.get("/plan-chats", headers=auth("stranger")).json()["items"], [])
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        draft = self.draft()
+        self.assertEqual(self.client.post(f"/plans/{draft['id']}/chat", json={"body": "hi"}, headers=auth("buyer")).status_code, 404)
+
+    def test_blocking_stops_both_directions(self):
+        self.say("buyer")
+        self.assertEqual(self.client.post("/plan-chat/blocks", json={"user_id": "stranger"}, headers=auth("seller")).status_code, 404)
+        self.assertEqual(self.client.post("/plan-chat/blocks", json={"user_id": "buyer"}, headers=auth("seller")).status_code, 200)
+        self.assertEqual(self.say("buyer").status_code, 403)
+        self.assertEqual(self.say("seller", "hi", peer="buyer").status_code, 403)
+        self.assertTrue(self.client.get(self.url, headers=auth("buyer")).json()["blocked"])
+        self.assertTrue(self.client.get(f"{self.url}?peer=buyer", headers=auth("seller")).json()["blocked_by_me"])
+        self.client.post("/plan-chat/blocks", json={"user_id": "buyer", "on": False}, headers=auth("seller"))
+        self.assertEqual(self.say("buyer").status_code, 200)
+
+    def test_report_a_person_from_a_conversation(self):
+        self.say("buyer")
+        ok = self.client.post("/plan-reports", json={"target_type": "user", "target_id": "buyer", "reason": "harassment", "note": "matusi"}, headers=auth("seller"))
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(self.client.post("/plan-reports", json={"target_type": "user", "target_id": "nobody", "reason": "spam"}, headers=auth("seller")).status_code, 404)
+
+    def test_chat_is_rate_limited(self):
+        per_user, _, window = C.RATE_LIMITS["chat"]
+        for _ in range(per_user):
+            self.db.throttle("plans:chat:u:buyer", per_user, window)
+        res = self.say("buyer")
+        self.assertEqual(res.status_code, 429)
+        self.assertNotIn("jengo_messages", self.db.tables)
+
+
 if __name__ == "__main__":
     unittest.main()
