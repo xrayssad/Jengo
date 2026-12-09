@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ruler, Search, SlidersHorizontal, Users, PencilRuler, FileText } from "lucide-react";
+import { ArrowLeft, Bookmark, Columns3, Ruler, Search, ShoppingBag, SlidersHorizontal, Users, PencilRuler, FileText } from "lucide-react";
 import SheetSelect from "@/components/SheetSelect";
 import { ListingFeedSkeleton } from "@/components/Skeletons";
 import PlanCard from "@/components/plans/PlanCard";
@@ -11,7 +11,7 @@ import PlanFiltersSheet from "@/components/plans/PlanFiltersSheet";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { fetchPlans, type Plan } from "@/lib/plans/api";
 import { activeCount, fromQuery, SORTS, toQuery, type PlanFilters } from "@/lib/plans/filters";
-import { UI } from "@/lib/plans/copy";
+import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import { afterSheet } from "@/lib/plans/afterSheet";
 import "@/components/plans/plans.css";
 
@@ -130,6 +130,20 @@ export default function PlansClient() {
             <span>{c(UI.sell)}</span>
           </Link>
         </nav>
+        <nav className="plan-shortcuts is-quiet" aria-label={c(ORDER.mine)}>
+          <Link href="/plans/orders" className="plan-shortcut">
+            <ShoppingBag size={18} aria-hidden />
+            <span>{c(ORDER.mine)}</span>
+          </Link>
+          <Link href="/plans/saved" className="plan-shortcut">
+            <Bookmark size={18} aria-hidden />
+            <span>{c(EXTRA.saved)}</span>
+          </Link>
+          <Link href="/plans/compare" className="plan-shortcut">
+            <Columns3 size={18} aria-hidden />
+            <span>{c(EXTRA.compare)}</span>
+          </Link>
+        </nav>
 
         {!loading && !error ? <p className="plan-fine">{c(UI.results, { n: total })}</p> : null}
         {loading && items.length === 0 ? <ListingFeedSkeleton count={4} /> : null}
@@ -138,7 +152,22 @@ export default function PlansClient() {
             <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>{error}</p>
           </div>
         ) : null}
-        {!loading && !error && items.length === 0 ? (
+        {!loading && !error && items.length === 0 && !count && !text.trim() ? (
+          <div className="plan-empty is-first">
+            <Ruler size={28} color="var(--caramel)" aria-hidden />
+            <div className="plan-empty-card">
+              <p className="plan-empty-title">{c(EXTRA.emptySell)}</p>
+              <p className="plan-fine">{c(EXTRA.emptySellNote)}</p>
+              <Link href="/plans/new" className="btn-primary inline-flex px-5 py-3 text-sm">{c(EXTRA.emptySell)}</Link>
+            </div>
+            <div className="plan-empty-card">
+              <p className="plan-empty-title">{c(UI.request)}</p>
+              <p className="plan-fine">{c(EXTRA.emptyRequestNote)}</p>
+              <Link href="/plans/request" className="btn-secondary inline-flex px-5 py-3 text-sm">{c(UI.request)}</Link>
+            </div>
+          </div>
+        ) : null}
+        {!loading && !error && items.length === 0 && (count || text.trim()) ? (
           <div className="text-center py-12">
             <Ruler size={28} color="var(--caramel)" className="mx-auto mb-3" />
             <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>{c(UI.none)}</p>

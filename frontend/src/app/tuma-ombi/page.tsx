@@ -9,6 +9,16 @@ import { createBooking, fetchListing, listingUnit, unitLabel, type Listing } fro
 import { rememberBooking } from "@/lib/mine";
 import AppAlert, { AlertKind } from "@/components/AppAlert";
 import AuthGate from "@/components/AuthGate";
+import { MATERIALS_NOTE_KEY } from "@/lib/plans/orders";
+
+/** A note left by "Omba bei ya vifaa" on a plan page, for materials listings only. */
+function materialsNote(): string {
+  try {
+    return window.sessionStorage.getItem(MATERIALS_NOTE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
 
 function TumaOmbiForm() {
   const search = useSearchParams();
@@ -40,7 +50,10 @@ function TumaOmbiForm() {
     (async () => {
       try {
         const data = await fetchListing(listingId);
-        if (!stop) setListing(data);
+        if (stop) return;
+        setListing(data);
+        const note = data.category === "vifaa" ? materialsNote() : "";
+        if (note) setMessage((prev) => prev || note);
       } catch {}
     })();
     return () => {
@@ -69,6 +82,11 @@ function TumaOmbiForm() {
         message: message.trim() || "I am interested in this listing.",
         ...(isVifaa ? { quantity } : {}),
       });
+      if (message.trim() && message.trim() === materialsNote()) {
+        try {
+          window.sessionStorage.removeItem(MATERIALS_NOTE_KEY);
+        } catch {}
+      }
       rememberBooking({ listing_id: listingId, title, message: message.trim(), created_at: new Date().toISOString() });
       setDone(true);
     } catch (err) {

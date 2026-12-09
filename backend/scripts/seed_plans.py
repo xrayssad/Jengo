@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import io
+
+from fastapi import Request  # module level: route annotations are resolved here
 import os
 import sys
 from datetime import date, timedelta
@@ -195,6 +197,14 @@ def seed(db, blobs, base_url: str) -> None:
             path = f"{owner}/g{index}{extra}.jpg"
             blobs.put("plan-previews", path, _render(index + extra + 1), "image/jpeg")
             db.insert("plan_media", {"plan_id": plan_id, "seller_id": owner, "kind": "gallery", "url": blobs.public_url("plan-previews", path), "path": path, "page": 0, "position": 1 + extra})
+        # One clean deliverable per plan, in the private bucket, so orders can be downloaded.
+        sheet = io.BytesIO()
+        from PIL import Image as _Image
+
+        _Image.open(io.BytesIO(_sheet_jpeg())).convert("RGB").save(sheet, format="PDF")
+        deliverable = f"{owner}/{plan_id}/ramani.pdf"
+        blobs.put("plan-files", deliverable, sheet.getvalue(), "application/pdf")
+        db.insert("plan_files", {"plan_id": plan_id, "seller_id": owner, "path": deliverable, "name": f"{row['code']}-ramani.pdf", "mime": "application/pdf", "size": len(sheet.getvalue()), "scan_status": "clean", "downloads": 0})
         from app.plans.files import Checked, preview_images
 
         for page, data in enumerate(preview_images(Checked("s.png", ".png", "image/png", _sheet()), row["code"])):
@@ -257,8 +267,6 @@ def build_app(port: int):
         if data is None:
             return Response(status_code=404)
         return Response(content=data, media_type=blobs.objects[(bucket, path)][1], headers={"Cache-Control": "public, max-age=3600"})
-
-    from fastapi import Request
 
     def serve_signed(bucket: str, path: str, request: Request):
         data = blobs.open_signed(str(request.url))

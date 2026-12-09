@@ -3,15 +3,18 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock, MapPin, MessageCircle, PencilRuler, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, Clock, MapPin, MessageCircle, PencilRuler, Phone, Share2, ShieldCheck } from "lucide-react";
 import { DetailSkeleton } from "@/components/Skeletons";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import PlanCard from "@/components/plans/PlanCard";
 import ReportSheet from "@/components/plans/ReportSheet";
+import ReviewList from "@/components/plans/ReviewList";
+import { RatingLine } from "@/components/plans/Stars";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
-import { formatPrice, phoneTelHref, phoneWaHref } from "@/lib/api";
-import { fetchDesigner, type Designer } from "@/lib/plans/api";
-import { SELLER_TYPES, SERVICES, UI, VERIFIED_MARK } from "@/lib/plans/copy";
+import { formatPrice, getToken, phoneTelHref, phoneWaHref, redirectToLogin } from "@/lib/api";
+import { fetchDesigner, saveDesigner, type Designer } from "@/lib/plans/api";
+import { EXTRA, SELLER_TYPES, SERVICES, UI, VERIFIED_MARK } from "@/lib/plans/copy";
+import { whatsappShare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
 
 const TEXT = {
@@ -55,6 +58,23 @@ export default function DesignerClient({ id }: { id: string }) {
     };
   }, [id]);
 
+  const [savedFlip, setSavedFlip] = useState<boolean | null>(null);
+  const saved = savedFlip ?? Boolean(designer?.saved);
+  const toggleSave = async () => {
+    if (!getToken()) {
+      redirectToLogin();
+      return;
+    }
+    if (!designer) return;
+    const next = !saved;
+    setSavedFlip(next);
+    try {
+      await saveDesigner(designer.id, next);
+    } catch {
+      setSavedFlip(!next);
+    }
+  };
+
   const back = () => (window.history.length > 1 ? router.back() : router.push("/designers"));
 
   if (loading) return <main className="min-h-screen" style={{ backgroundColor: "var(--bg)" }}><DetailSkeleton /></main>;
@@ -78,6 +98,9 @@ export default function DesignerClient({ id }: { id: string }) {
             <ArrowLeft size={18} color="currentColor" />
           </button>
           <h1 className="page-title flex-1 min-w-0 truncate">{designer.firm_name || designer.name}</h1>
+          <button type="button" className="soft-icon-btn shrink-0" aria-label={c(saved ? EXTRA.savedDesigner : EXTRA.saveDesigner)} aria-pressed={saved} onClick={toggleSave}>
+            {saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+          </button>
         </div>
       </header>
       <div className="canvas-read px-4 pt-4 plan-body">
@@ -92,6 +115,7 @@ export default function DesignerClient({ id }: { id: string }) {
             </p>
             {designer.firm_name ? <p className="plan-fine">{designer.firm_name}</p> : null}
             <p className="plan-fine">{c(SELLER_TYPES[designer.seller_type])}</p>
+            <RatingLine rating={designer.rating} />
             <p className="plan-inline mt-1">
               {designer.verified ? <span className="plan-badge is-verified"><ShieldCheck size={12} aria-hidden />{c(VERIFIED_MARK)}</span> : null}
               {response ? <span className="plan-badge"><Clock size={12} aria-hidden />{response}</span> : null}
@@ -172,6 +196,15 @@ export default function DesignerClient({ id }: { id: string }) {
           </section>
         ) : null}
 
+        <ReviewList designerId={designer.id} />
+
+        <section className="plan-section plan-share-row">
+          <a className="plan-link-btn" href={whatsappShare(c(EXTRA.shareDesigner, { t: designer.firm_name || designer.name }), `${window.location.origin}/designers/${designer.id}`)} target="_blank" rel="noreferrer">
+            <Share2 size={14} aria-hidden />
+            {c(EXTRA.share)}
+          </a>
+        </section>
+
         <div className="plan-report-row">
           <ReportSheet targetType="designer" targetId={designer.id} />
         </div>
@@ -184,8 +217,8 @@ export default function DesignerClient({ id }: { id: string }) {
               <a href={phoneTelHref(designer.phone)} className="detail-cta"><Phone size={16} />{c(UI.call)}</a>
             ) : null}
             {designer.whatsapp || designer.phone ? (
-              <a href={phoneWaHref(designer.whatsapp || designer.phone)} className="detail-cta detail-cta-secondary" target="_blank" rel="noreferrer">
-                <MessageCircle size={16} />{c(UI.whatsapp)}
+              <a href={phoneWaHref(designer.whatsapp || designer.phone)} className="detail-cta detail-cta-secondary" target="_blank" rel="noreferrer" aria-label={c(UI.whatsapp)}>
+                <MessageCircle size={16} />
               </a>
             ) : null}
           </div>

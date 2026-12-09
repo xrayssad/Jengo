@@ -380,6 +380,17 @@ class AnalyticsTests(OrderBase):
         self.assertEqual(self.client.get("/plans-dashboard", headers=auth("buyer")).json()["totals"]["orders"], 0)
 
 
+class FlagOffTests(OrderBase):
+    def test_new_routes_hidden_when_plans_off(self):
+        os.environ["PLANS_ENABLED"] = "false"
+        try:
+            for method, path in (("get", "/plan-orders/mine"), ("get", "/plan-payments/status"), ("get", "/plan-licences/JL-X"), ("get", "/plans/x/reviews"), ("post", "/designers/seller/save"), ("get", "/plans-saved")):
+                res = getattr(self.client, method)(path, headers=auth("buyer"))
+                self.assertEqual(res.status_code, 404, path)
+        finally:
+            os.environ["PLANS_ENABLED"] = "true"
+
+
 class CodeTests(unittest.TestCase):
     def test_short_code(self):
         code = R.short_code("JL", os.urandom(8))

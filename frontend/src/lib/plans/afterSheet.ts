@@ -6,3 +6,9 @@ export function afterSheet(run: () => void) {
     run();
   }
 }
+
+/** Close an open BottomSheet from code: pop its history entry (the sheet then calls onClose). */
+export function closeSheet(onClose: () => void) {
+  if (typeof window !== "undefined" && window.history.state?.jengoSheet) window.history.back();
+  else onClose();
+}

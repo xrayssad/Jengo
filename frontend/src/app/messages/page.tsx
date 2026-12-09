@@ -14,6 +14,8 @@ import { useT } from "@/lib/i18n";
 import { readScoped, writeScoped } from "@/lib/userScope";
 import { PLANS_ENABLED } from "@/lib/productFlags";
 import { fetchPlanChats } from "@/lib/plans/api";
+import { pageLang } from "@/lib/plans/errors";
+import { chatText } from "@/lib/plans/orders";
 
 const HIDDEN = "inbox_hidden";
 const ARCHIVED = "inbox_archived";
@@ -63,7 +65,7 @@ export default function MessagesPage() {
   const load = (opts?: { quiet?: boolean }) => {
     if (!opts?.quiet && peekInbox().length === 0) setLoading(true);
     // Plan conversations join the list only when Ramani is on; with the flag off this is the old call.
-    const plans = PLANS_ENABLED ? fetchPlanChats().then((res) => res.items as ChatMessage[]).catch(() => [] as ChatMessage[]) : Promise.resolve([] as ChatMessage[]);
+    const plans = PLANS_ENABLED ? fetchPlanChats().then((res) => res.items.map((m) => ({ ...m, body: chatText(m.body, pageLang()) })) as ChatMessage[]).catch(() => [] as ChatMessage[]) : Promise.resolve([] as ChatMessage[]);
     Promise.all([fetchInbox(), plans])
       .then(([res, planItems]) => {
         const merged = planItems.length ? [...(res.items || []), ...planItems].sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0)) : res.items || [];

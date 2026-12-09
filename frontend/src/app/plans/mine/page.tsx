@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Bookmark, MessageSquare, Pause, Pencil, Play, Plus, Trash2, Inbox } from "lucide-react";
+import { Eye, Bookmark, MessageSquare, Pause, Pencil, Play, Plus, Trash2, Inbox, ShoppingBag, Star } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import ScreenHeader from "@/components/ScreenHeader";
+import { RatingLine } from "@/components/plans/Stars";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { formatPrice, phoneTelHref, timeAgo } from "@/lib/api";
 import { deletePlan, fetchDashboard, fetchMyDesigner, fetchMyPlans, publishPlan, setPlanStatus, type MyDesigner, type Plan } from "@/lib/plans/api";
-import { UI } from "@/lib/plans/copy";
+import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
 
 const T = {
@@ -68,6 +69,7 @@ export default function MyPlansPage() {
   };
 
   const totals = dash?.totals;
+  const stats = Object.fromEntries((dash?.per_plan || []).map((p) => [p.id, p]));
   return (
     <AuthGate>
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
@@ -92,6 +94,19 @@ export default function MyPlansPage() {
               <div><strong>{totals.inquiries}</strong><span>{c(T.leads)}</span></div>
             </div>
           ) : null}
+          {totals && totals.orders != null ? (
+            <div className="plan-stats">
+              <div><strong>{totals.orders}</strong><span>{c(ORDER.orders)}</span></div>
+              <div><strong>{totals.open_orders ?? 0}</strong><span>{c(ORDER.open)}</span></div>
+              <div><strong>{totals.sold ?? 0}</strong><span>{c(ORDER.sold)}</span></div>
+              <div><strong>{formatPrice(totals.sold_value ?? 0)}</strong><span>{c(ORDER.value)}</span></div>
+            </div>
+          ) : null}
+          {dash?.rating ? <p className="plan-fine plan-inline">{c(EXTRA.rating)}: <RatingLine rating={dash.rating} compact /></p> : null}
+          <Link href="/plans/orders?tab=sales" className="btn-secondary flex items-center justify-center gap-2 w-full py-3 text-sm">
+            <ShoppingBag size={16} aria-hidden />
+            {c(ORDER.sales)}{totals?.open_orders ? ` (${totals.open_orders})` : ""}
+          </Link>
           {dash?.response_minutes != null ? (
             <p className="plan-fine">{c(T.response)}: {c(T.minutes, { n: Math.round(dash.response_minutes) })}{dash.response === "within_hour" ? ` · ${c(UI.responseHour)}` : dash.response === "within_day" ? ` · ${c(UI.responseDay)}` : ""}</p>
           ) : null}
@@ -112,6 +127,8 @@ export default function MyPlansPage() {
                       <span><Eye size={12} aria-hidden /> {plan.views_count}</span>
                       <span><Bookmark size={12} aria-hidden /> {plan.saves_count}</span>
                       <span><MessageSquare size={12} aria-hidden /> {plan.inquiries_count}</span>
+                      {stats[plan.id] ? <span><ShoppingBag size={12} aria-hidden /> {stats[plan.id].orders}</span> : null}
+                      {stats[plan.id]?.rating ? <span><Star size={12} aria-hidden /> {stats[plan.id].rating?.average.toFixed(1)}</span> : null}
                     </span>
                   </span>
                 </Link>

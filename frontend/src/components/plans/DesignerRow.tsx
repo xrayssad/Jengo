@@ -6,6 +6,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { formatPrice } from "@/lib/api";
 import type { Designer } from "@/lib/plans/api";
 import { SELLER_TYPES, UI, VERIFIED_MARK } from "@/lib/plans/copy";
+import { RatingLine } from "./Stars";
 import { usePlansCopy } from "./usePlansCopy";
 import "./plans.css";
 
@@ -24,6 +25,7 @@ export default function DesignerRow({ designer }: { designer: Designer }) {
           {designer.blue_tick ? <VerifiedBadge size="sm" /> : null}
         </p>
         <p className="plan-fine">{c(SELLER_TYPES[designer.seller_type])}</p>
+        <RatingLine rating={designer.rating} compact />
         <p className="plan-fine plan-inline">
           {designer.verified ? (
             <span className="plan-badge is-verified"><ShieldCheck size={12} aria-hidden />{c(VERIFIED_MARK)}</span>

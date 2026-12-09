@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
+import AdminOrders from "@/components/plans/AdminOrders";
+import AdminReviews from "@/components/plans/AdminReviews";
 import AdminScans from "@/components/plans/AdminScans";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { timeAgo } from "@/lib/api";
@@ -32,6 +34,9 @@ const T = {
   regs: { sw: "Usajili", en: "Registrations" },
   reports: { sw: "Ripoti", en: "Reports" },
   scans: { sw: "Faili", en: "Files" },
+  orders: { sw: "Oda", en: "Orders" },
+  reviews: { sw: "Tathmini", en: "Reviews" },
+  review: { sw: "Tathmini", en: "Review" },
   docChecking: { sw: "Cheti bado kinakaguliwa (tazama kichupo cha Faili).", en: "The document is still being checked (see the Files tab)." },
   empty: { sw: "Hakuna kitu kwenye foleni.", en: "Nothing in the queue." },
   doc: { sw: "Fungua cheti (dakika 5)", en: "Open certificate (5 minutes)" },
@@ -52,7 +57,7 @@ const T = {
 
 function Desk() {
   const { c } = usePlansCopy();
-  const [tab, setTab] = useState<"regs" | "reports" | "scans">("regs");
+  const [tab, setTab] = useState<"regs" | "reports" | "scans" | "orders" | "reviews">("regs");
   const [status, setStatus] = useState("pending");
   const [regs, setRegs] = useState<AdminRegistration[]>([]);
   const [reports, setReports] = useState<AdminPlanReport[]>([]);
@@ -62,7 +67,7 @@ function Desk() {
   const [busy, setBusy] = useState(false);
 
   const load = () => {
-    if (tab === "scans") return;
+    if (tab === "scans" || tab === "orders" || tab === "reviews") return;
     if (tab === "regs") fetchAdminRegistrations(status).then((res) => setRegs(res.items || [])).catch((err) => setError(err instanceof Error ? err.message : ""));
     else fetchAdminPlanReports(status === "pending" ? "open" : status).then((res) => setReports(res.items || [])).catch((err) => setError(err instanceof Error ? err.message : ""));
   };
@@ -99,15 +104,17 @@ function Desk() {
         </div>
       </header>
       <div className="max-w-5xl mx-auto px-5 py-5 space-y-4">
-        <div className="deal-switch plan-tabs is-three" role="tablist">
-          {(["regs", "reports", "scans"] as const).map((key) => (
+        <div className="deal-switch plan-tabs is-five" role="tablist">
+          {(["regs", "reports", "scans", "orders", "reviews"] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "is-on" : ""} onClick={() => { setTab(key); setStatus("pending"); setOpen(null); }}>
               {c(T[key])}
             </button>
           ))}
         </div>
         {tab === "scans" ? <AdminScans /> : null}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar" hidden={tab === "scans"}>
+        {tab === "orders" ? <AdminOrders /> : null}
+        {tab === "reviews" ? <AdminReviews /> : null}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar" hidden={tab === "scans" || tab === "orders" || tab === "reviews"}>
           {statuses.map((item) => (
             <button key={item} type="button" className={status === item ? "filter-chip is-on" : "filter-chip"} onClick={() => { setStatus(item); setOpen(null); }}>
               {c(STATUS[item]) || item}
@@ -165,7 +172,7 @@ function Desk() {
                     {c(REPORT_REASONS[rep.reason])} · {rep.source === "duplicate_check" ? c(T.auto) : rep.source === "takedown" ? c(T.takedown) : rep.target_type}
                   </p>
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
-                    {rep.target_type === "plan" ? <Link href={`/plans/${rep.target_id}`}>{rep.target_title || rep.target_id}</Link> : <Link href={`/designers/${rep.target_id}`}>{rep.target_id}</Link>} · {timeAgo(rep.created_at)}
+                    {rep.target_type === "plan" ? <Link href={`/plans/${rep.target_id}`}>{rep.target_title || rep.target_id}</Link> : rep.target_type === "review" ? c(T.review) : <Link href={`/designers/${rep.target_id}`}>{rep.target_id}</Link>} · {timeAgo(rep.created_at)}
                   </p>
                   {rep.note ? <p className="text-sm">{rep.note}</p> : null}
                   {rep.claimant_name ? <p className="text-xs">{c(T.claimant)}: {rep.claimant_name} · {rep.claimant_contact}</p> : null}

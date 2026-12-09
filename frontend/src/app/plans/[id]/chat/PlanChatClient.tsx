@@ -12,6 +12,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { formatPrice } from "@/lib/api";
 import { blockPlanPerson, fetchPlanChat, sendPlanChat, type PlanChat } from "@/lib/plans/api";
 import { UI } from "@/lib/plans/copy";
+import { chatText, parseOrderLine } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
 
 const T = {
@@ -33,7 +34,7 @@ const PAY_WORDS = /mpesa|m-pesa|tigo\s*pesa|airtel\s*money|lipa|tuma pesa|akaunt
 
 export default function PlanChatClient({ id, peer }: { id: string; peer: string }) {
   const router = useRouter();
-  const { c } = usePlansCopy();
+  const { c, lang } = usePlansCopy();
   const [chat, setChat] = useState<PlanChat | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -131,9 +132,11 @@ export default function PlanChatClient({ id, peer }: { id: string; peer: string 
         ) : (
           <div className="flex-1 canvas-read w-full px-5 py-4 space-y-2">
             {error ? <p className="text-sm font-semibold" style={{ color: "var(--error)" }}>{error}</p> : null}
-            {chat?.items.some((m) => !m.mine && PAY_WORDS.test(m.body || "")) ? <p className="fit-note">{c(T.pay)}</p> : null}
+            {chat?.items.some((m) => !m.mine && !parseOrderLine(m.body || "") && PAY_WORDS.test(m.body || "")) ? <p className="fit-note">{c(T.pay)}</p> : null}
             {chat && !chat.items.length && !error ? <p className="text-sm text-center py-10" style={{ color: "var(--muted)" }}>{c(T.empty)}</p> : null}
-            {(chat?.items || []).map((m) => (
+            {(chat?.items || []).map((m) => parseOrderLine(m.body || "") ? (
+              <p key={m.id} className="plan-chat-system" role="status">{chatText(m.body, lang)}</p>
+            ) : (
               <div key={m.id} className="flex" style={{ justifyContent: m.mine ? "flex-end" : "flex-start" }}>
                 <div
                   className="chat-bubble max-w-[80%] px-3.5 py-2.5 text-sm"

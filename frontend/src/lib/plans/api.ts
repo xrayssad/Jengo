@@ -42,6 +42,7 @@ export type SellerCard = {
   verified: boolean;
   blue_tick: boolean;
   response: "" | "within_hour" | "within_day";
+  rating?: Rating | null;
 };
 
 export type PlanMedia = { id: string; kind: "cover" | "gallery" | "preview" | "built"; url: string; page: number };
@@ -101,7 +102,11 @@ export type Plan = {
   saved?: boolean;
   is_owner?: boolean;
   fit?: "fits" | "tight";
+  rating?: Rating | null;
+  seller_rating?: Rating | null;
 };
+
+export type Rating = { average: number; count: number; accuracy: number; quality: number; communication: number; speed: number };
 
 export type Registration = { body: string; body_other: string; number: string; expires_on: string; status: "none" | "pending" | "verified" | "rejected" | "expired" };
 
@@ -118,6 +123,8 @@ export type Designer = SellerCard & {
   whatsapp: string;
   registration: Registration | null;
   plans?: Plan[];
+  rating?: Rating | null;
+  saved?: boolean;
 };
 
 export type MyDesigner = {
@@ -158,8 +165,13 @@ export type PlanRequest = {
   timeline: string;
   attachments: PlanAttachment[];
   designer_id: string;
-  status: "open" | "closed" | "awarded";
+  status: "open" | "closed" | "awarded" | "completed" | "expired";
   created_at: string;
+  engaged_at?: string | null;
+  completed_at?: string | null;
+  buyer_name?: string;
+  buyer_phone?: string;
+  reviewed?: boolean;
   quotes?: PlanQuote[];
   my_quote?: { id: string; price: number; days: number; status: string } | null;
   matched?: number;
@@ -183,9 +195,13 @@ export function fetchMyPlans() {
   return send<{ items: Plan[] }>("/plans/mine");
 }
 
+export type PlanStat = { id: string; title: string; status: string; views: number; saves: number; inquiries: number; orders: number; sold: number; rating: Rating | null };
+
 export function fetchDashboard() {
   return send<{
-    totals: { plans: number; published: number; views: number; saves: number; inquiries: number };
+    totals: { plans: number; published: number; views: number; saves: number; inquiries: number; orders?: number; open_orders?: number; sold?: number; sold_value?: number };
+    rating?: Rating | null;
+    per_plan?: PlanStat[];
     response: string;
     response_minutes: number | null;
     inquiries: { id: string; plan_id: string; plan_title: string; channel: string; message: string; buyer_id?: string; buyer_name: string; buyer_phone: string; created_at: string }[];
@@ -409,4 +425,187 @@ export function fetchAdminPlanReports(status = "open") {
 
 export function resolvePlanReport(id: string, action: "dismiss" | "pause_plan" | "remove_plan", note: string) {
   return send<{ ok: boolean }>(`/admin/plans/reports/${id}/resolve`, json({ action, note }));
+}
+
+
+// ---------------------------------------------------------------- orders (paid outside Jengo)
+
+export type OrderStatus = "requested" | "awaiting_payment" | "granted" | "completed" | "declined" | "cancelled" | "expired" | "disputed" | "refunded" | "revoked";
+export type OrderAction = "accept" | "decline" | "cancel" | "mark_paid" | "release" | "confirm" | "dispute" | "refund" | "revoke" | "resolve" | "review";
+
+export type PlanOrder = {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  plan_id: string;
+  snapshot: {
+    plan_title: string;
+    plan_code: string;
+    readiness: string;
+    cover_url: string;
+    package_name: string;
+    formats: string[];
+    modifications: boolean;
+    revisions: number;
+    delivery_days: number;
+    list_price: number;
+    seller_name: string;
+    terms_version: string;
+  };
+  license: PlanPackage["license"];
+  price: number;
+  currency: string;
+  buyer_id: string;
+  seller_id: string;
+  buyer_name: string;
+  buyer_note: string;
+  seller_note: string;
+  buyer_paid_at: string | null;
+  buyer_paid_note: string;
+  granted_at: string | null;
+  completed_at: string | null;
+  close_note: string;
+  dispute_reason: string | null;
+  dispute_note: string;
+  dispute_by: string | null;
+  disputed_at: string | null;
+  resolution: string | null;
+  resolution_note: string;
+  refunded_at: string | null;
+  licence_no: string | null;
+  licence_valid: boolean;
+  access: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  role: "buyer" | "seller" | "admin";
+  actions: OrderAction[];
+  reviewed: boolean;
+};
+
+export type OrderFile = { id: string; name: string; size: number };
+
+export function fetchPaymentsStatus() {
+  return send<{ enabled: boolean; provider: string }>("/plan-payments/status");
+}
+
+export function createPlanOrder(planId: string, body: { package_id: string; note: string; accept_terms: boolean }) {
+  return send<PlanOrder>(`/plans/${planId}/orders`, json(body));
+}
+
+export function fetchMyPlanOrders() {
+  return send<{ items: PlanOrder[] }>("/plan-orders/mine");
+}
+
+export function fetchMyPlanSales() {
+  return send<{ items: PlanOrder[]; totals: { open: number; granted: number; value: number; disputed: number } }>("/plan-orders/sales");
+}
+
+export function fetchPlanOrder(id: string) {
+  return send<PlanOrder>(`/plan-orders/${encodeURIComponent(id)}`);
+}
+
+export function orderAction(id: string, action: Exclude<OrderAction, "review">, body: Record<string, unknown> = {}) {
+  return send<PlanOrder>(`/plan-orders/${id}/${action}`, json(body));
+}
+
+export function fetchOrderFiles(id: string) {
+  return send<{ items: OrderFile[]; per_day: number }>(`/plan-orders/${id}/files`);
+}
+
+export function orderFileLink(id: string, fileId: string) {
+  return send<{ url: string; expires_in: number }>(`/plan-orders/${id}/files/${fileId}/link`, { method: "POST" });
+}
+
+export function licenceLink(id: string) {
+  return send<{ url: string; expires_in: number }>(`/plan-orders/${id}/licence`, { method: "POST" });
+}
+
+export type LicenceCheck = { licence_no: string; valid: boolean; license: PlanPackage["license"]; plan_id: string; plan_code: string; plan_title: string; seller_name: string; licensee: string; issued_at: string | null };
+
+export function checkLicence(no: string) {
+  return send<LicenceCheck>(`/plan-licences/${encodeURIComponent(no.trim().toUpperCase())}`);
+}
+
+export function fetchAdminOrders(status = "disputed") {
+  return send<{ items: PlanOrder[] }>(`/admin/plans/orders?status=${status}`);
+}
+
+// ---------------------------------------------------------------- reviews
+
+export type ReviewScores = { accuracy: number; quality: number; communication: number; speed: number };
+
+export type PlanReview = ReviewScores & {
+  id: string;
+  plan_id: string | null;
+  designer_id: string;
+  source: "order" | "request";
+  average: number;
+  body: string;
+  reply: string | null;
+  replied_at: string | null;
+  reviewer: string;
+  created_at: string;
+  verified: boolean;
+  status?: "visible" | "hidden";
+  hidden_note?: string | null;
+  reports?: { id: string; reason: string; note: string }[];
+};
+
+export function fetchPlanReviews(planId: string) {
+  return send<{ items: PlanReview[]; summary: Rating | null }>(`/plans/${planId}/reviews`);
+}
+
+export function fetchDesignerReviews(designerId: string) {
+  return send<{ items: PlanReview[]; summary: Rating | null }>(`/designers/${designerId}/reviews`);
+}
+
+export function reviewOrder(orderId: string, body: ReviewScores & { body: string }) {
+  return send<PlanReview>(`/plan-orders/${orderId}/review`, json(body));
+}
+
+export function reviewRequest(requestId: string, body: ReviewScores & { body: string }) {
+  return send<PlanReview>(`/plan-requests/${requestId}/review`, json(body));
+}
+
+export function replyReview(id: string, body: string) {
+  return send<PlanReview>(`/plan-reviews/${id}/reply`, json({ body }));
+}
+
+export function reportReview(id: string, reason: string, note = "") {
+  return send<{ ok: boolean }>(`/plan-reviews/${id}/report`, json({ reason, note }));
+}
+
+export function fetchAdminReviews(status = "reported") {
+  return send<{ items: PlanReview[] }>(`/admin/plans/reviews?status=${status}`);
+}
+
+export function setReviewVisibility(id: string, status: "visible" | "hidden", note: string) {
+  return send<PlanReview>(`/admin/plans/reviews/${id}/visibility`, json({ status, note }));
+}
+
+// ---------------------------------------------------------------- requests, saves
+
+export function declinePlanQuote(requestId: string, quoteId: string) {
+  return send<PlanRequest>(`/plan-requests/${requestId}/quotes/${quoteId}/decline`, { method: "POST" });
+}
+
+export function completePlanRequest(requestId: string) {
+  return send<PlanRequest>(`/plan-requests/${requestId}/complete`, { method: "POST" });
+}
+
+export function fetchEngagedRequests() {
+  return send<{ items: PlanRequest[] }>("/plan-requests/engaged");
+}
+
+export function saveDesigner(id: string, on: boolean) {
+  return send<{ saved: boolean }>(`/designers/${id}/save`, json({ on }));
+}
+
+export function fetchSavedDesigners() {
+  return send<{ items: SellerCard[] }>("/designers-saved");
+}
+
+export function fetchSavedPlans() {
+  return send<{ items: Plan[] }>("/plans-saved");
 }

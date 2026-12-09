@@ -884,7 +884,7 @@ def submit_registration(
 
 
 @router.get("/designers/{designer_id}")
-def get_designer(designer_id: str):
+def get_designer(designer_id: str, request: Request):
     profile = _designer(designer_id)
     if not profile or profile.get("hidden"):
         raise HTTPException(status_code=404, detail="Designer not found")
@@ -893,6 +893,12 @@ def get_designer(designer_id: str):
     plans = _decorate([r for r in _published() if str(r.get("seller_id")) == designer_id])
     out = public_designer(profile, person, reg, plans=plans)
     out["rating"] = _ratings("designer_id", [designer_id]).get(designer_id)
+    viewer = _optional_user(request)
+    if viewer:
+        try:
+            out["saved"] = bool(store().select("designer_saves", {"designer_id": designer_id, "user_id": str(viewer.id)}, limit=1))
+        except Exception:  # table not migrated yet
+            out["saved"] = False
     return out
 
 
@@ -1051,7 +1057,16 @@ def attachment_link(request_id: str, attachment_id: str, request: Request, user=
 def my_requests(user=Depends(current_user)):
     rows = store().select("plan_requests", {"buyer_id": user.id}, order="created_at", desc=True, limit=50)
     attached = _attachments_for([str(r.get("id")) for r in rows])
-    return {"items": [_public_request(r, quotes=_quotes_for(str(r.get("id")), reveal=True), attachments=attached.get(str(r.get("id")), [])) for r in rows]}
+    try:
+        reviewed = {str(r.get("request_id")) for r in store().select("plan_reviews", {"reviewer_id": user.id}, limit=500)}
+    except Exception:  # reviews table not migrated yet
+        reviewed = set()
+    return {
+        "items": [
+            {**_public_request(r, quotes=_quotes_for(str(r.get("id")), reveal=True), attachments=attached.get(str(r.get("id")), [])), "reviewed": str(r.get("id")) in reviewed}
+            for r in rows
+        ]
+    }
 
 
 @router.get("/plan-requests/inbox")

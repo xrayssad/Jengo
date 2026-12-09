@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bookmark, BookmarkCheck, Check, Hammer, LandPlot, Boxes, MessageCircle, MessageSquareText, Pencil, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Award, Bookmark, BookmarkCheck, Check, ChevronRight, Columns3, Hammer, LandPlot, Boxes, MessageCircle, MessageSquareText, Pencil, Phone, Share2, ShieldCheck, ShoppingBag } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
 import PhotoGallery from "@/components/PhotoGallery";
 import { DetailSkeleton } from "@/components/Skeletons";
@@ -11,18 +11,23 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import FitChecker from "@/components/plans/FitChecker";
 import LegalNotes, { PermitSteps } from "@/components/plans/LegalNotes";
 import { PlanBlank } from "@/components/plans/PlanCard";
+import OrderSheet from "@/components/plans/OrderSheet";
 import ReportSheet from "@/components/plans/ReportSheet";
+import ReviewList from "@/components/plans/ReviewList";
+import { RatingLine } from "@/components/plans/Stars";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
-import { formatPrice, getToken, phoneTelHref, phoneWaHref, redirectToLogin } from "@/lib/api";
-import { fetchPlan, inquirePlan, recordPlanView, savePlan, type Plan } from "@/lib/plans/api";
+import { formatPrice, getAuthUser, getToken, phoneTelHref, phoneWaHref, redirectToLogin } from "@/lib/api";
+import { fetchMyPlanOrders, fetchPlan, inquirePlan, recordPlanView, savePlan, type Plan, type PlanOrder } from "@/lib/plans/api";
 import {
   CONCEPT_LABEL,
   ESTIMATE_LABEL,
+  EXTRA,
   FINISHES,
   FORMATS,
   FOUNDATIONS,
   INCLUDED,
   LICENSES,
+  ORDER,
   READINESS,
   ROOFS,
   SELLER_TYPES,
@@ -33,6 +38,7 @@ import {
 } from "@/lib/plans/copy";
 import { VIEW_DWELL_MS } from "@/lib/productFlags";
 import { afterSheet } from "@/lib/plans/afterSheet";
+import { MATERIALS_NOTE_KEY, materialsNote, readCompare, toggleCompare, whatsappShare, writeCompare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
 
 const FACT = {
@@ -69,7 +75,7 @@ const FACT = {
 
 export default function PlanDetailClient({ id }: { id: string }) {
   const router = useRouter();
-  const { c } = usePlansCopy();
+  const { c, lang } = usePlansCopy();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [loading, setLoading] = useState(true);
   const [gone, setGone] = useState(false);
@@ -77,6 +83,19 @@ export default function PlanDetailClient({ id }: { id: string }) {
   const [views, setViews] = useState(0);
   // Shown when a call or WhatsApp number is missing or the request fails; offers the chat instead.
   const [contactNote, setContactNote] = useState<string | null>(null);
+  const [myOrder, setMyOrder] = useState<PlanOrder | null>(null);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [orderKey, setOrderKey] = useState(0);
+  const [compare, setCompare] = useState<string[]>(() => readCompare(getAuthUser()?.user_id));
+  const [compareNote, setCompareNote] = useState("");
+
+  // The newest order this person has for this plan (any status but closed ones).
+  useEffect(() => {
+    if (!getToken()) return;
+    fetchMyPlanOrders()
+      .then((res) => setMyOrder(res.items.find((o) => o.plan_id === id && !["declined", "cancelled", "expired"].includes(o.status)) || null))
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     let stop = false;
@@ -182,6 +201,32 @@ export default function PlanDetailClient({ id }: { id: string }) {
     router.push(`/plans/${plan.id}/chat`);
   };
 
+  const startOrder = () => {
+    if (needLogin()) return;
+    setOrderKey((k) => k + 1);
+    setOrderOpen(true);
+  };
+
+  const shareUrl = typeof window === "undefined" ? `/plans/${plan.id}` : `${window.location.origin}/plans/${plan.id}`;
+  const inCompare = compare.includes(plan.id);
+  const flipCompare = () => {
+    const next = toggleCompare(compare, plan.id);
+    if (!next) {
+      setCompareNote(c(EXTRA.compareFull));
+      return;
+    }
+    setCompareNote("");
+    setCompare(next);
+    writeCompare(getAuthUser()?.user_id, next);
+  };
+
+  // The materials quote form reads this once and prefills its message.
+  const rememberMaterials = () => {
+    try {
+      window.sessionStorage.setItem(MATERIALS_NOTE_KEY, materialsNote(plan, lang));
+    } catch {}
+  };
+
   const toggleSave = async () => {
     if (needLogin()) return;
     const next = !saved;
@@ -224,6 +269,7 @@ export default function PlanDetailClient({ id }: { id: string }) {
           {c(FACT.code)}: <strong>{plan.code}</strong>
           {views ? ` · ${c(UI.views, { n: views })}` : ""}
         </p>
+        <RatingLine rating={plan.rating} />
         {plan.concept_label ? <p className="plan-concept">{c(CONCEPT_LABEL)}</p> : null}
         <p className="plan-price">{plan.price_from ? c(UI.from, { n: formatPrice(plan.price_from) }) : ""}</p>
 
@@ -303,6 +349,16 @@ export default function PlanDetailClient({ id }: { id: string }) {
         {plan.packages.length ? (
           <section className="plan-section">
             <h2 className="plan-h2">{c(UI.packages)}</h2>
+            {myOrder ? (
+              <Link href={`/plans/orders/${myOrder.id}`} className="plan-owned">
+                {myOrder.access ? <Award size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}
+                <span className="plan-owned-text">
+                  <span>{c(myOrder.access ? ORDER.owned : ORDER.openOrder)}</span>
+                  <span className="plan-fine">{myOrder.code}{myOrder.licence_no ? ` · ${myOrder.licence_no}` : ""}</span>
+                </span>
+                <ChevronRight size={18} aria-hidden />
+              </Link>
+            ) : null}
             <ul className="plan-packages">
               {plan.packages.map((pkg) => (
                 <li key={pkg.id || pkg.name}>
@@ -341,6 +397,12 @@ export default function PlanDetailClient({ id }: { id: string }) {
                   })}
                 </ul>
               </div>
+            ) : null}
+            {!plan.is_owner && plan.status === "published" && !myOrder && plan.packages.some((p) => p.id) ? (
+              <button type="button" className="btn-primary plan-buy-btn order-cta" onClick={startOrder}>
+                <ShoppingBag size={16} aria-hidden />
+                {c(ORDER.order)}
+              </button>
             ) : null}
             <LegalNotes only={["copyright"]} compact />
           </section>
@@ -395,6 +457,21 @@ export default function PlanDetailClient({ id }: { id: string }) {
           </Link>
         ) : null}
 
+        {plan.status === "published" ? <ReviewList planId={plan.id} /> : null}
+
+        <section className="plan-section plan-share-row">
+          <a className="plan-link-btn" href={whatsappShare(c(EXTRA.shareText, { t: plan.title }), shareUrl)} target="_blank" rel="noreferrer">
+            <Share2 size={14} aria-hidden />
+            {c(EXTRA.share)}
+          </a>
+          <button type="button" className="plan-link-btn" aria-pressed={inCompare} onClick={flipCompare}>
+            <Columns3 size={14} aria-hidden />
+            {c(inCompare ? EXTRA.compareOn : EXTRA.compareAdd)}
+          </button>
+          {compare.length ? <Link href="/plans/compare" className="plan-link-btn">{c(EXTRA.compareOpen, { n: compare.length })}</Link> : null}
+          {compareNote ? <p className="plan-fine w-full" role="status">{compareNote}</p> : null}
+        </section>
+
         <section className="plan-section">
           <LegalNotes />
         </section>
@@ -404,7 +481,7 @@ export default function PlanDetailClient({ id }: { id: string }) {
           <p className="plan-h2">{c(UI.related)}</p>
           <div className="plan-shortcuts">
             <Link href="/home?category=plots" className="plan-shortcut"><LandPlot size={18} aria-hidden /><span>{c(UI.plots)}</span></Link>
-            <Link href="/home?category=vifaa" className="plan-shortcut"><Boxes size={18} aria-hidden /><span>{c(UI.materials)}</span></Link>
+            <Link href="/home?category=vifaa" className="plan-shortcut" onClick={rememberMaterials}><Boxes size={18} aria-hidden /><span>{c(EXTRA.materials)}</span></Link>
             <Link href="/kazi" className="plan-shortcut"><Hammer size={18} aria-hidden /><span>{c(UI.builders)}</span></Link>
           </div>
         </nav>
@@ -439,6 +516,10 @@ export default function PlanDetailClient({ id }: { id: string }) {
             </button>
           </div>
         </div>
+      ) : null}
+
+      {orderOpen || orderKey ? (
+        <OrderSheet key={orderKey} plan={plan} open={orderOpen} onClose={() => setOrderOpen(false)} onOrdered={setMyOrder} />
       ) : null}
 
       <BottomSheet open={contactNote !== null} title={c(FACT.msgTitle)} onClose={() => setContactNote(null)}>

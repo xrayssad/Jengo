@@ -16,7 +16,8 @@ Ramani ships dark: `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (fr
 | Name | Where | Value at launch | Notes |
 |---|---|---|---|
 | `PLANS_ENABLED` | backend | `true` in step 5 | Master switch for the API. |
-| `PLANS_PURCHASE_ENABLED` | backend | unset | Phase B (payments) is not built. Keep it off. |
+| `PLANS_PAYMENTS_ENABLED` | backend | unset (false) | In-app payments are not built. Orders are paid outside Jengo. |
+| `PUBLIC_APP_URL` | backend | optional | Used in the licence PDF's verify link. Defaults to `https://jengo-pi.vercel.app`. |
 | `DUPLICATE_PREVIEW_CHECK` | backend | optional | Compares preview hashes to spot re-uploaded designs. |
 | `SCANNER_MODE` | backend | `required` | `required`, `optional` or `disabled`. Defaults to `required` unless `DEBUG` is on. Never `disabled` in production. |
 | `CLAMD_HOST` | backend | your clamd host | Turns on the built-in ClamAV scanner. |
@@ -26,7 +27,6 @@ Ramani ships dark: `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (fr
 | `SUPABASE_SERVICE_ROLE_KEY` | backend | existing | Unchanged. The Ramani database functions are granted to service_role only. |
 | `SUPABASE_ANON_KEY` | backend | existing | Unchanged. |
 | `NEXT_PUBLIC_PLANS_ENABLED` | frontend (build time) | `true` in step 6 | Needs a rebuild. |
-| `NEXT_PUBLIC_PLANS_PURCHASE_ENABLED` | frontend | unset | Phase B. |
 
 **Storage buckets** (Supabase Storage):
 
@@ -38,19 +38,16 @@ Ramani ships dark: `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (fr
 **SQL files**, applied in this order:
 1. `backend/scripts/plans.sql`: tables, indexes and RLS.
 2. `backend/scripts/plans_hardening.sql`: attachment table, scan columns, atomic counter and throttle functions, blocks.
+3. `backend/scripts/plans_orders.sql`: orders, order events, reviews, saved designers, two request columns.
 
-Both files can be run again safely.
+All three are additive (no drop, truncate or delete) and can be run again safely.
 
 ## 1. Pre-flight
 
 1. **Backup.** Take a database backup or point-in-time snapshot in the Supabase dashboard. Write down its time. Check that a restore point exists after any earlier Ramani attempt.
 2. **Staging first.** Run steps 2 to 7 on a staging project, or a Supabase branch, with a copy of the schema. Do not continue until staging passes section 4.
 3. **Dry-run review of the SQL.** Read both files with a second person. Things to check:
-   - `plans_hardening.sql` runs `alter table public.plan_requests drop column if exists sketch_url`. This is safe only if no real request uses that column. Run this query first; it must return 0:
-
-     ```sql
-     select count(*) from public.plan_requests where sketch_url is not null;  -- only if plans.sql was applied before
-     ```
+   - `plans_hardening.sql` no longer drops the old `sketch_url` column; it is left in place, unused.
    - The unique index on `plan_inquiries` (one row per buyer, plan, channel and day) fails if old rows break that rule. This query must return no rows:
 
      ```sql
@@ -82,16 +79,18 @@ Both files can be run again safely.
 
 1. Open the Supabase SQL editor and run `backend/scripts/plans.sql`.
 2. Run `backend/scripts/plans_hardening.sql`.
-3. Check the result:
+3. Run `backend/scripts/plans_orders.sql`.
+4. Check the result:
 
    ```sql
    select proname from pg_proc where proname like 'plan\_%' order by 1;
    -- expect: plan_record_inquiry, plan_record_view, plan_set_saved, plan_take_download, plan_throttle_hit
    select has_function_privilege('anon', 'public.plan_record_view(uuid,text,integer)', 'execute');  -- must be false
    select relname, relrowsecurity from pg_class where relname like 'plan%' and relkind = 'r';     -- all true
+   select relname, relrowsecurity from pg_class where relname = 'designer_saves';                 -- true
    ```
 
-4. Create the buckets: `plan-previews` as **public** and `plan-files` as **private**. Do not add public read policies to `plan-files`. The backend reads and writes it with the service role and gives users signed links only.
+5. Create the buckets: `plan-previews` as **public** and `plan-files` as **private**. Do not add public read policies to `plan-files`. The backend reads and writes it with the service role and gives users signed links only.
 
 ## 4. Read-only smoke tests (flag still OFF)
 
@@ -101,7 +100,7 @@ Both files can be run again safely.
 
 ## 5. Backend flag ON
 
-1. Set `PLANS_ENABLED=true` and `SCANNER_MODE=required`. Set `CLAMD_HOST`/`CLAMD_PORT` if you use ClamAV. Leave `PLANS_PURCHASE_ENABLED` unset.
+1. Set `PLANS_ENABLED=true` and `SCANNER_MODE=required`. Set `CLAMD_HOST`/`CLAMD_PORT` if you use ClamAV. Leave `PLANS_PAYMENTS_ENABLED` unset.
 2. Restart the backend.
 3. `GET /plans` returns 200 with an empty list. `GET /admin/plans/scans` as an admin shows `mode: required` and the scanner name (`clamav`, or empty if none).
 4. The web app still hides Ramani, because the frontend flag is off. Users see no change.
@@ -190,5 +189,5 @@ Turn the flags off first. That alone hides the feature and is fully reversible.
 - [ ] Logs carry no personal data. Ramani log lines contain only actions and ids: no phone numbers, file names or message text.
 - [ ] Photos uploaded to requests have no EXIF/GPS. Download one and check with `exiftool`.
 - [ ] Blocking and reporting work in the plan chat.
-- [ ] `PLANS_PURCHASE_ENABLED` is still off.
+- [ ] `PLANS_PAYMENTS_ENABLED` is still off.
 - [ ] Legal texts are reviewed (see [ramani-legal-review.md](ramani-legal-review.md)) before marketing the feature.

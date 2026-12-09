@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, Phone } from "lucide-react";
+import { MessageCircle, Phone, ShieldAlert } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import BottomSheet from "@/components/BottomSheet";
 import ScreenHeader from "@/components/ScreenHeader";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import AttachmentList from "@/components/plans/AttachmentList";
+import ReviewSheet from "@/components/plans/ReviewSheet";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { formatPrice, phoneTelHref, phoneWaHref, timeAgo } from "@/lib/api";
-import { acceptPlanQuote, closePlanRequest, fetchMyPlanRequests, fetchPlanRequestInbox, sendPlanQuote, type PlanRequest } from "@/lib/plans/api";
-import { UI, VERIFIED_MARK } from "@/lib/plans/copy";
+import { acceptPlanQuote, closePlanRequest, completePlanRequest, declinePlanQuote, fetchEngagedRequests, fetchMyPlanRequests, fetchPlanRequestInbox, sendPlanQuote, type PlanRequest } from "@/lib/plans/api";
+import { OFF_APP, ORDER, REQUEST_FLOW, REQUEST_STATUS, SAFETY_TIPS, UI, VERIFIED_MARK } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
 
 const T = {
@@ -24,7 +25,6 @@ const T = {
   accept: { sw: "Chagua huyu", en: "Choose this one" },
   accepted: { sw: "Umechagua", en: "Chosen" },
   close: { sw: "Funga ombi", en: "Close request" },
-  status: { open: { sw: "Wazi", en: "Open" }, closed: { sw: "Imefungwa", en: "Closed" }, awarded: { sw: "Umechagua mbunifu", en: "Designer chosen" } },
   quote: { sw: "Tuma bei", en: "Send a quote" },
   update: { sw: "Badilisha bei", en: "Update quote" },
   price: { sw: "Bei (TSh)", en: "Price (TSh)" },
@@ -48,7 +48,10 @@ export default function RequestsClient() {
   const router = useRouter();
   const params = useSearchParams();
   const { c } = usePlansCopy();
-  const [tab, setTab] = useState<"mine" | "inbox">(params?.get("tab") === "inbox" ? "inbox" : "mine");
+  const initialTab = params?.get("tab");
+  const [tab, setTab] = useState<"mine" | "inbox" | "engaged">(initialTab === "inbox" || initialTab === "engaged" ? initialTab : "mine");
+  const [engaged, setEngaged] = useState<PlanRequest[]>([]);
+  const [reviewing, setReviewing] = useState("");
   const [mine, setMine] = useState<PlanRequest[]>([]);
   const [inbox, setInbox] = useState<PlanRequest[]>([]);
   const [inboxError, setInboxError] = useState("");
@@ -65,6 +68,7 @@ export default function RequestsClient() {
         setInboxError("");
       })
       .catch((err) => setInboxError(err instanceof Error ? err.message : ""));
+    fetchEngagedRequests().then((res) => setEngaged(res.items || [])).catch(() => setEngaged([]));
   };
   useEffect(load, []);
 
@@ -99,10 +103,10 @@ export default function RequestsClient() {
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
         <ScreenHeader title={c(T.title)} backLabel="Back" onBack={() => router.push("/plans")} />
         <div className="canvas-read px-4 pt-2 space-y-3">
-          <div className="deal-switch plan-tabs" role="tablist">
-            {(["mine", "inbox"] as const).map((key) => (
+          <div className="deal-switch plan-tabs is-three" role="tablist">
+            {(["mine", "inbox", "engaged"] as const).map((key) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "is-on" : ""} onClick={() => setTab(key)}>
-                {c(T[key])}
+                {c(key === "engaged" ? REQUEST_FLOW.engaged : T[key])}
               </button>
             ))}
           </div>
@@ -114,7 +118,7 @@ export default function RequestsClient() {
               {!mine.length ? <p className="plan-fine text-center py-6">{c(T.none)}</p> : null}
               {mine.map((req) => (
                 <article key={req.id} className="seller-card">
-                  <p className="plan-inline"><span className={`plan-badge is-${req.status}`}>{c(T.status[req.status])}</span><span className="plan-fine">{timeAgo(req.created_at)}</span></p>
+                  <p className="plan-inline"><span className={`plan-badge is-${req.status}`}>{c(REQUEST_STATUS[req.status])}</span><span className="plan-fine">{timeAgo(req.created_at)}</span></p>
                   <p className="plan-text mt-1">{summary(req, c)}</p>
                   {req.style_notes ? <p className="plan-fine">{req.style_notes}</p> : null}
                   <AttachmentList requestId={req.id} items={req.attachments} />
@@ -138,13 +142,51 @@ export default function RequestsClient() {
                             {q.phone ? <a className="plan-link-btn" href={phoneTelHref(q.phone)}><Phone size={14} aria-hidden />{c(UI.call)}</a> : null}
                             {q.whatsapp || q.phone ? <a className="plan-link-btn" href={phoneWaHref(q.whatsapp || q.phone || "")} target="_blank" rel="noreferrer"><MessageCircle size={14} aria-hidden />{c(UI.whatsapp)}</a> : null}
                           </div>
-                        ) : req.status === "open" ? (
-                          <button type="button" className="btn-secondary px-4 py-2 text-sm mt-2" onClick={() => act(() => acceptPlanQuote(req.id, q.id))}>{c(T.accept)}</button>
+                        ) : req.status === "open" && q.status === "sent" ? (
+                          <div className="plan-inline mt-2">
+                            <button type="button" className="btn-secondary px-4 py-2 text-sm" onClick={() => act(() => acceptPlanQuote(req.id, q.id))}>{c(T.accept)}</button>
+                            <button type="button" className="plan-link-btn" onClick={() => act(() => declinePlanQuote(req.id, q.id))}>{c(REQUEST_FLOW.decline)}</button>
+                          </div>
+                        ) : q.status === "declined" ? (
+                          <p className="plan-fine mt-1">{c(REQUEST_STATUS.closed)}</p>
                         ) : null}
                       </div>
                     ))}
                   </div>
                   {req.status === "open" ? <button type="button" className="plan-link-btn mt-2" onClick={() => act(() => closePlanRequest(req.id))}>{c(T.close)}</button> : null}
+                  {req.status === "awarded" ? (
+                    <>
+                      <div className="order-offapp mt-2" role="note">
+                        <p className="order-offapp-head"><ShieldAlert size={16} aria-hidden /> {c(OFF_APP)}</p>
+                        <ul>{SAFETY_TIPS.slice(0, 3).map((tip) => <li key={tip.en}>{c(tip)}</li>)}</ul>
+                      </div>
+                      <p className="plan-fine mt-2">{c(REQUEST_FLOW.completeNote)}</p>
+                      <button type="button" className="btn-primary w-full order-cta mt-2" onClick={() => act(() => completePlanRequest(req.id))}>{c(REQUEST_FLOW.complete)}</button>
+                    </>
+                  ) : null}
+                  {req.status === "completed" ? (
+                    req.reviewed ? <p className="wizard-tip mt-2">{c(ORDER.reviewed)}</p> : <button type="button" className="btn-primary w-full order-cta mt-2" onClick={() => setReviewing(req.id)}>{c(ORDER.review)}</button>
+                  ) : null}
+                </article>
+              ))}
+            </>
+          ) : tab === "engaged" ? (
+            <>
+              {!engaged.length ? <p className="plan-fine text-center py-6">{c(REQUEST_FLOW.engagedNone)}</p> : null}
+              {engaged.map((req) => (
+                <article key={req.id} className="seller-card">
+                  <p className="plan-inline"><span className={`plan-badge is-${req.status}`}>{c(REQUEST_STATUS[req.status])}</span><span className="plan-fine">{timeAgo(req.created_at)}</span></p>
+                  <p className="plan-text mt-1">{summary(req, c)}</p>
+                  {req.style_notes ? <p className="plan-fine">{req.style_notes}</p> : null}
+                  <AttachmentList requestId={req.id} items={req.attachments} />
+                  {req.buyer_name ? <p className="plan-fine mt-1">{c(REQUEST_FLOW.client)}: {req.buyer_name}</p> : null}
+                  {req.status === "awarded" && req.buyer_phone ? (
+                    <div className="plan-inline mt-2">
+                      <a className="plan-link-btn" href={phoneTelHref(req.buyer_phone)}><Phone size={14} aria-hidden />{c(UI.call)}</a>
+                      <a className="plan-link-btn" href={phoneWaHref(req.buyer_phone)} target="_blank" rel="noreferrer"><MessageCircle size={14} aria-hidden />{c(UI.whatsapp)}</a>
+                    </div>
+                  ) : null}
+                  {req.status === "awarded" ? <p className="plan-fine mt-2">{c(OFF_APP)}</p> : null}
                 </article>
               ))}
             </>
@@ -179,6 +221,7 @@ export default function RequestsClient() {
             </>
           )}
         </div>
+        {reviewing ? <ReviewSheet key={reviewing} open source="request" id={reviewing} onClose={() => setReviewing("")} onDone={load} /> : null}
         <BottomSheet open={Boolean(quoting)} title={c(T.quote)} onClose={() => setQuoting(null)}>
           <div className="plan-form">
             {quoting ? <p className="plan-fine">{summary(quoting, c)}</p> : null}

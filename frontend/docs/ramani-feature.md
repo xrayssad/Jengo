@@ -1,7 +1,9 @@
 # Ramani: house plans marketplace and designer profiles
 
-Status: Phase A in progress. Everything is behind `PLANS_ENABLED` (backend) and
-`NEXT_PUBLIC_PLANS_ENABLED` (frontend), default off.
+Status: Phase A and the off-app Phase B are built. Everything is behind `PLANS_ENABLED`
+(backend) and `NEXT_PUBLIC_PLANS_ENABLED` (frontend). In-app payments stay off
+(`PLANS_PAYMENTS_ENABLED`, default false): orders are paid outside Jengo and the seller
+confirms receipt.
 
 ## What exists (Step 0 findings)
 
@@ -26,6 +28,11 @@ Status: Phase A in progress. Everything is behind `PLANS_ENABLED` (backend) and
 - `files.py`: upload validation (allow-list, magic bytes, size caps, executable and archive checks, filename sanitising), virus-scan hook (no-op default), watermarking (Pillow; PDF pages via pypdfium2), optional perceptual hash.
 - `store.py`: `Store` interface with `SupabaseStore` (production) and `MemoryStore` (tests and local demo); `Files` interface with Supabase buckets and an in-memory mock.
 - `api.py`: router. Every route depends on `PLANS_ENABLED`; when the flag is off every route answers 404.
+- `orders.py`: orders paid outside Jengo (state machine below), licence PDF, signed delivery, public licence check, admin orders.
+- `reviews.py`: verified reviews, custom-request lifecycle (decline quote, engaged, complete, expiry), saved designers and saved plans.
+- `licence.py`: licence certificate PDF (Pillow) and stamped deliverables (cover page plus a "Licensed to ... / order ..." mark, pypdfium2).
+- `payments.py`: `PaymentProvider` interface with `NullProvider` only. It answers "not available"; no route can mark an order paid on the buyer's word.
+- Tables added by `backend/scripts/plans_orders.sql` (additive): `plan_orders`, `plan_order_events`, `plan_reviews`, `designer_saves`; columns `plan_requests.completed_at` and `engaged_at`.
 - Tables (SQL in `backend/scripts/plans.sql`): `designer_profiles`, `designer_registrations`, `plans`, `plan_packages`, `plan_media`, `plan_saves`, `plan_inquiries`, `plan_requests`, `plan_quotes`, `plan_reports`, `plan_audit`.
 - Buckets: `plan-previews` (public: watermarked previews and renders), `plan-files` (private: registration documents and deliverables; signed URLs only).
 
@@ -33,18 +40,47 @@ Status: Phase A in progress. Everything is behind `PLANS_ENABLED` (backend) and
 - Flag: `PLANS_ENABLED` in `src/lib/productFlags.ts`, read from `NEXT_PUBLIC_PLANS_ENABLED`.
 - Copy and legal text: `src/lib/plans/copy.ts` (SW and EN constants in one file).
 - Logic: `src/lib/plans/fit.ts`, `filters.ts`, `wizard.ts` (pure, tested).
-- Routes: `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/designers`, `/designers/[id]`, `/designers/me`, `/plans/takedown`. Each route sends you home when the flag is off.
+- Routes: `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/plans/orders` (Ununuzi wangu / Oda za wateja), `/plans/orders/[id]`, `/plans/licence`, `/plans/saved`, `/plans/compare`, `/designers`, `/designers/[id]`, `/designers/me`, `/plans/takedown`. Each route sends you home when the flag is off.
+- Open Graph tags (title, description, cover) on `/plans/[id]` and `/designers/[id]` (`src/lib/plans/meta.ts`).
 - Home: a "Ramani" tile (ruler icon) is added only when the flag is on.
 
 ## Phases
-- Phase A (no payments): done, flag off. Screens reviewed at 360/390/430 px, light and dark.
-- Phase B (`PLANS_PURCHASE_ENABLED`): orders, licence certificate, signed delivery, refunds. Not started.
-- Phase C: reviews, boosts, BoQ-to-materials, duplicate-design checks.
+- Phase A (no payments): done. Screens reviewed at 360/390/430 px, light and dark.
+- Phase B, payment outside Jengo: done (orders, licences, delivery, reviews, custom requests, extras).
+- In-app payments (`PLANS_PAYMENTS_ENABLED`): not built. The UI shows "Malipo ya ndani ya app yanakuja".
+- Boosts: out of scope.
+
+## Orders (payment outside Jengo)
+
+| Status | Who moves it | Next |
+| --- | --- | --- |
+| `requested` | buyer picks a package (snapshot of price, formats, licence terms) | seller `accept` (may change price, note) or `decline`; either side `cancel`; expires after 14 days |
+| `awaiting_payment` | seller accepted | buyer may tap "Nimelipa" (a time and note, not proof); seller taps "Nimepokea malipo, toa faili"; either side `cancel` or `dispute` |
+| `granted` | seller released (or the package is free) | licence issued, files open; buyer taps "Nimepokea faili"; seller may mark "Nimerudisha pesa (nje ya app)" |
+| `completed` | buyer confirmed | buyer may review once |
+| `disputed` | either side reported a problem | admin resolves: continue, revoke, record refund or cancel |
+| `refunded`, `revoked` | seller refund or admin | access closed, licence void |
+| `declined`, `cancelled`, `expired` | | closed |
+
+Every step writes `plan_order_events` and `plan_audit`, posts a system line in the plan chat
+(`[[order]] <code> <event>` in `jengo_messages`, kind `plan_dm`), and notifies the other side.
+Both sides see: "Malipo yanafanyika nje ya Jengo. Jengo haishikilii pesa wala haithibitishi
+malipo." plus safety tips. No payment instructions or screenshots are stored.
+
+Delivery: only clean files whose type matches the package formats; 5-minute signed links;
+10 links per file per day; PDFs get a licence cover page and a "Licensed to" mark (cached per
+order in the private bucket). The licence certificate is a PDF; anyone can check a number at
+`/plans/licence` (initials only).
 
 ## Progress log
 - Step 0 done.
 - Phase A backend: `backend/app/plans/` (config, rules, files, store, api), SQL `backend/scripts/plans.sql`, tests `backend/scripts/test_plans.py` (in-memory store and mock storage), SQL tests `backend/scripts/test_plans_sql.py` (throwaway local PostgreSQL), local demo `backend/scripts/seed_plans.py` (refuses unless `DEBUG=true`).
 - Phase A frontend: routes `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/plans/takedown`, `/designers`, `/designers/[id]`, `/designers/me`, `/admin/plans`; Home tile, drawer link, search suggestion and the plot-page block, all behind the flag. When the flag is off, `next.config.ts` redirects every Ramani route to `/home`.
+
+## Progress log (off-app Phase B)
+- Backend: `orders.py`, `reviews.py`, `licence.py`, `payments.py`, SQL `plans_orders.sql`, tests `backend/scripts/test_plan_orders.py` plus new cases in `test_plans_sql.py` (additive-only check, constraints, parallel release).
+- Frontend: orders list and detail, order sheet, review sheet and list, stars, saved, compare, licence check, admin Orders and Reviews tabs, chat system lines, seller analytics, OG tags, WhatsApp share, "Omba bei ya vifaa" (prefills the materials quote form on the next materials listing).
+- Checked in a browser at 360/390/430 px, light and dark, flag on against the local seed server: buyer, seller, custom request, review, dispute and admin journeys. With the flag off every Ramani route redirects home and Home shows nothing new.
 
 ## How to run locally (no production data)
 ```
@@ -55,7 +91,7 @@ To sign in, set localStorage `jengo_token` and `jengo_user` to a demo user (`dem
 
 Tests:
 ```
-cd backend && venv/bin/python -m unittest scripts.test_plans scripts.test_plans_sql
+cd backend && venv/bin/python -m unittest scripts.test_plans scripts.test_plan_orders scripts.test_plans_sql
 cd frontend && npm test
 ```
 
@@ -65,7 +101,11 @@ Follow [ramani-deploy-runbook.md](ramani-deploy-runbook.md): backup and staging 
 Legal texts and questions for a lawyer and AQRB: [ramani-legal-review.md](ramani-legal-review.md).
 
 ## Known limits and remaining work
-- Phase B (purchases, `PLANS_PURCHASE_ENABLED`) and Phase C are not built.
+- In-app payments are not built; a provider can be added behind `PaymentProvider`.
+- Notifications are live pushes (MQTT) plus chat lines; there is no SMS or e-mail.
+- Only PDFs are stamped. DWG, DXF, images and archives are delivered as uploaded.
+- The licence PDF uses the bundled ASCII font: accents in names are folded (Ñ becomes N).
+- The compare list lives on the device (per signed-in person), not on the server.
 - Without a scanner (`CLAMD_HOST` or `set_scanner`) in `required` mode, deliverables, PDF attachments and registration PDFs wait for an admin in the Files tab.
 - Covers and gallery images are marked clean because the served bytes are rebuilt from pixels; the original is still scanned when a scanner exists.
 - EXIF/GPS is removed from images only. PDF metadata (author, software) is kept.
