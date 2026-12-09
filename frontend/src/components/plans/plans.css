@@ -1030,3 +1030,12 @@
   display: block;
   overflow: hidden;
 }
+
+/* The shared .chat-pin rule sizes every direct span as a 48 px thumbnail; give the text its room back. */
+.plan-chat-pin > .chat-pin-copy {
+  width: auto;
+  height: auto;
+  flex: 1 1 auto;
+  border-radius: 0;
+  background: none;
+}

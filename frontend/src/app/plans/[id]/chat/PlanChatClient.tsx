@@ -108,7 +108,7 @@ export default function PlanChatClient({ id, peer }: { id: string; peer: string 
           </div>
         </header>
         {plan ? (
-          <Link href={`/plans/${plan.id}`} className="chat-pin">
+          <Link href={`/plans/${plan.id}`} className="chat-pin plan-chat-pin">
             {/* eslint-disable-next-line @next/next/no-img-element -- small chat pin, same as the listing chat */}
             {plan.cover_url ? <img src={plan.cover_url} alt="" width={48} height={48} decoding="async" /> : <span aria-hidden className="plan-chat-blank"><PlanBlank plan={{ bedrooms: null, floors: 0, built_area_m2: null }} /></span>}
             <span className="chat-pin-copy">
