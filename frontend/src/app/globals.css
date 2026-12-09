@@ -6781,6 +6781,12 @@ html[data-home-bar="hide"] .home-search-stick > .home-loc-pill .home-loc-open {
   margin-left: auto;
 }
 
+/* The list scrolls; rows keep their natural height instead of being squeezed,
+   which let the wrapped theme chips spill over the next row. */
+.drawer-list > * {
+  flex-shrink: 0;
+}
+
 /* Dark theme keeps the light heart bubble (--heart-bg); its icon needs the dark ink to stay visible. */
 html[data-theme="dark"] .heart-fab {
   color: var(--bg);
