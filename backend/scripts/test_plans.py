@@ -130,6 +130,21 @@ class FlagTests(unittest.TestCase):
             os.environ["PLANS_ENABLED"] = "true"
         self.assertEqual(client.get("/plans").status_code, 200)
 
+    def test_go_live_defaults(self):
+        saved = {k: os.environ.pop(k, None) for k in ("PLANS_ENABLED", "PLANS_PAYMENTS_ENABLED", "DUPLICATE_PREVIEW_CHECK", "SCANNER_MODE", "DEBUG")}
+        try:
+            self.assertTrue(C.plans_enabled())
+            self.assertFalse(C.payments_enabled())
+            self.assertTrue(C.duplicate_check_enabled())
+            self.assertEqual(C.scanner_mode(), "required")
+            os.environ["PLANS_ENABLED"] = "false"
+            self.assertFalse(C.plans_enabled())
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
     def test_purchase_flag_needs_plans_flag(self):
         os.environ["PLANS_PAYMENTS_ENABLED"] = "true"
         os.environ["PLANS_ENABLED"] = "false"

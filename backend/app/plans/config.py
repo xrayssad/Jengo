@@ -13,7 +13,8 @@ def flag(name: str, default: bool = False) -> bool:
 
 
 def plans_enabled() -> bool:
-    return flag("PLANS_ENABLED")
+    """On by default. Set PLANS_ENABLED=false to switch Ramani off (every route answers 404)."""
+    return flag("PLANS_ENABLED", True)
 
 
 def payments_enabled() -> bool:
@@ -22,7 +23,7 @@ def payments_enabled() -> bool:
 
 
 def duplicate_check_enabled() -> bool:
-    return flag("DUPLICATE_PREVIEW_CHECK")
+    return flag("DUPLICATE_PREVIEW_CHECK", True)
 
 
 SCANNER_MODES = {"required", "optional", "disabled"}
