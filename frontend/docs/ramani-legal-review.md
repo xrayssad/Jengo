@@ -119,7 +119,7 @@ Nothing is sold through the app yet: Phase B (payments and licence certificates)
 - A surveyor's name and registration are optional fields.
 - The app records these as the seller states them. It does not check them against the AQRB or ERB registers.
 
-**Seller types the app offers.** Registered architect, design firm, draftsman/technician, structural engineer, quantity surveyor. A draftsman, or any unverified seller, can sell concept plans only.
+**Seller types the app offers.** Registered architect, design firm, draftsman/technician, structural engineer, quantity surveyor. Registration is optional: any seller can sell concept plans and developed designs. Permit-ready (signed) and construction sets need a registration verified by an admin.
 
 ## 5. Registration verification workflow (as built)
 

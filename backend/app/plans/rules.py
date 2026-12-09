@@ -234,8 +234,8 @@ def clean_plan(raw: dict | None) -> dict:
 
 
 def readiness_allowed(readiness: str, seller_verified: bool) -> bool:
-    """Unverified or unregistered sellers may list concept plans only."""
-    if readiness == "concept":
+    """Registration is optional, except for permit-ready and construction sets: those need a verified seller."""
+    if readiness not in C.SIGNED_READINESS:
         return True
     return seller_verified
 

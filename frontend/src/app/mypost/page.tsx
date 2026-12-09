@@ -12,6 +12,8 @@ import { deleteMyListing, fetchMyPosts, setMyListingStatus, type Job, type Listi
 import SwipeRow from "@/components/SwipeRow";
 import { photoMinimum } from "@/lib/categories.config";
 import { useT } from "@/lib/i18n";
+import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
+import { POST_ENTRY } from "@/lib/plans/copy";
 import { readFit } from "@/lib/pricing";
 import { readIds } from "@/lib/mine";
 
@@ -224,6 +226,7 @@ export default function Page() {
           </div>
         </header>
         <div className="canvas px-4 pt-6 space-y-5">
+          <RamaniLinkCard href="/plans/mine" title={POST_ENTRY.mine} hint={POST_ENTRY.mineHint} />
           {loading && <ListingFeedSkeleton />}
           {!loading && error && (
             <div className="text-center py-16">

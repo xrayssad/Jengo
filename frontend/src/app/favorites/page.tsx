@@ -8,6 +8,8 @@ import PosterName from "@/components/PosterName";
 import { ListingFeedSkeleton } from "@/components/Skeletons";
 import { type Listing } from "@/lib/api";
 import { readSaved, type SavedPost } from "@/lib/social";
+import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
+import { POST_ENTRY } from "@/lib/plans/copy";
 
 type SavedBlock =
   | { kind: "listings"; key: string; items: SavedPost[] }
@@ -80,6 +82,7 @@ export default function FavoritesPage() {
         </div>
       </header>
       <div className="canvas px-4 pt-6 space-y-5">
+        <RamaniLinkCard href="/plans/saved" title={POST_ENTRY.saved} hint={POST_ENTRY.savedHint} />
         {!ready && <ListingFeedSkeleton count={4} />}
         {ready && items.length === 0 && (
           <div className="empty-panel">

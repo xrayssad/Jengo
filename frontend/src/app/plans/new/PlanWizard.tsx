@@ -55,8 +55,8 @@ const T = {
   makeProfile: { sw: "Tengeneza wasifu", en: "Create profile" },
   editProfile: { sw: "Badilisha wasifu", en: "Edit profile" },
   notVerified: {
-    sw: "Usajili wako haujahakikiwa. Unaweza kuuza ramani za wazo tu hadi admin athibitishe usajili.",
-    en: "Your registration is not verified. You can sell concept plans only until an admin verifies it.",
+    sw: "Usajili ni hiari. Ramani za kibali (zenye sahihi) na za ujenzi zinahitaji usajili uliothibitishwa na admin.",
+    en: "Registration is optional. Permit-ready (signed) and construction sets need a registration verified by an admin.",
   },
   readiness: { sw: "Ramani iko hatua gani?", en: "How ready is the plan?" },
   details: { sw: "Maelezo ya ramani", en: "Plan details" },
@@ -433,7 +433,7 @@ export default function PlanWizard() {
                   <span className="wizard-label">{c(T.readiness)}</span>
                   <div className="plan-readiness">
                     {Object.entries(READINESS).map(([key, value]) => {
-                      const locked = key !== "concept" && !me?.verified;
+                      const locked = SIGNED.has(key) && !me?.verified;
                       const on = draft.readiness === key;
                       return (
                         <button

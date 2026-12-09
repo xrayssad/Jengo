@@ -501,3 +501,20 @@ export const REQUEST_FLOW = {
   engagedNone: { sw: "Bado hujapewa kazi. Bei zako zikikubaliwa, kazi zitaonekana hapa.", en: "No jobs yet. When a quote is accepted, the job shows here." },
   client: { sw: "Mteja", en: "Client" },
 } satisfies Record<string, Copy>;
+
+/** The Ramani card in the "+" post flow (/weka-tangazo step 1) and its sheet. */
+export const POST_ENTRY = {
+  name: { sw: "Ramani", en: "House plans" },
+  hint: { sw: "Uza ramani za nyumba au jitangaze kama mbunifu", en: "Sell house plans or advertise as a designer" },
+  sheetTitle: { sw: "Ramani: unataka kufanya nini?", en: "House plans: what would you like to do?" },
+  plan: { sw: "Weka ramani", en: "Post a plan" },
+  planHint: { sw: "Maelezo, sampuli, vifurushi na bei. Rasimu inahifadhiwa.", en: "Details, samples, packages and prices. Your draft is saved." },
+  profile: { sw: "Wasifu wa mbunifu", en: "Designer profile" },
+  profileHint: { sw: "Unda au hariri wasifu wako na usajili (hiari).", en: "Create or edit your profile and registration (optional)." },
+  mine: { sw: "Ramani zangu", en: "My plans" },
+  mineHint: { sw: "Ramani, oda za wateja na wasifu wako wa mbunifu", en: "Your plans, customer orders and designer profile" },
+  saved: { sw: "Ramani ulizohifadhi", en: "Saved house plans" },
+  savedHint: { sw: "Ramani na wabunifu uliowahifadhi", en: "Plans and designers you saved" },
+  search: { sw: "Tafuta kwenye ramani za nyumba", en: "Search house plans" },
+  searchHint: { sw: "Ramani za nyumba kutoka kwa wabunifu", en: "House plans from designers" },
+} as const;

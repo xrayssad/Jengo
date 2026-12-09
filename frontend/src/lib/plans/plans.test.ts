@@ -97,7 +97,8 @@ test("wizard: a complete concept draft passes every step", () => {
 test("wizard: unverified sellers cannot pick signed readiness", () => {
   const draft = { ...complete(), readiness: "permit_set_signed" as const };
   assert.ok(stepErrors("seller", draft, ctx).includes("readiness_unverified"));
-  assert.ok(stepErrors("seller", { ...complete(), readiness: "developed_design" as const }, ctx).includes("readiness_unverified"));
+  assert.ok(stepErrors("seller", { ...complete(), readiness: "construction_set" as const }, ctx).includes("readiness_unverified"));
+  assert.ok(!stepErrors("seller", { ...complete(), readiness: "developed_design" as const }, ctx).includes("readiness_unverified"));
   assert.deepEqual(stepErrors("seller", draft, { ...ctx, verified: true }), []);
 });
 

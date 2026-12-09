@@ -156,12 +156,13 @@ class FlagTests(unittest.TestCase):
 
 
 class ReadinessTests(Base):
-    def test_unverified_seller_is_limited_to_concept(self):
+    def test_unverified_seller_cannot_sell_signed_sets(self):
         self.profile()
-        res = self.client.post("/plans", json={**FULL_PLAN, "readiness": "permit_set_signed"}, headers=auth("seller"))
-        self.assertEqual(res.status_code, 400)
+        for readiness in ("permit_set_signed", "construction_set"):
+            res = self.client.post("/plans", json={**FULL_PLAN, "readiness": readiness}, headers=auth("seller"))
+            self.assertEqual(res.status_code, 400, readiness)
         res = self.client.post("/plans", json={**FULL_PLAN, "readiness": "developed_design"}, headers=auth("seller"))
-        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.status_code, 200, res.text)
         plan = self.published()
         self.assertTrue(self.client.get(f"/plans/{plan['id']}").json()["concept_label"])
 

@@ -7,8 +7,12 @@ import Link from "next/link";
 import ListingBrowse from "@/components/ListingBrowse";
 import { SearchSkeleton } from "@/components/Skeletons";
 import { CATEGORIES, canonicalCategory } from "@/lib/categories.config";
-import { useT } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { useListings } from "@/lib/useListings";
+import { PLANS_ENABLED } from "@/lib/productFlags";
+import { looksLikePlanSearch } from "@/lib/plans/filters";
+import { POST_ENTRY } from "@/lib/plans/copy";
+import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
 
 const filters = [
   { id: "", label: "All" },
@@ -16,7 +20,7 @@ const filters = [
 ];
 
 function SearchInner() {
-  const t = useT();
+  const { t, lang } = useI18n();
   const search = useSearchParams();
   const initialQ = search.get("q") || "";
   const wanted = canonicalCategory(search.get("category"));
@@ -88,7 +92,17 @@ function SearchInner() {
                 </button>
               );
             })}
+            {PLANS_ENABLED ? (
+              <Link href={debounced ? `/plans?q=${encodeURIComponent(debounced)}` : "/plans"} className="filter-chip">
+                {lang === "sw" ? "Ramani" : "House plans"}
+              </Link>
+            ) : null}
           </div>
+          {looksLikePlanSearch(debounced) ? (
+            <div className="mt-3">
+              <RamaniLinkCard href={`/plans?q=${encodeURIComponent(debounced)}`} title={POST_ENTRY.search} hint={POST_ENTRY.searchHint} />
+            </div>
+          ) : null}
         </div>
       </header>
 

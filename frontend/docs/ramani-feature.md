@@ -41,6 +41,9 @@ confirms receipt.
 - Copy and legal text: `src/lib/plans/copy.ts` (SW and EN constants in one file).
 - Logic: `src/lib/plans/fit.ts`, `filters.ts`, `wizard.ts` (pure, tested).
 - Routes: `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/plans/orders` (Ununuzi wangu / Oda za wateja), `/plans/orders/[id]`, `/plans/licence`, `/plans/saved`, `/plans/compare`, `/designers`, `/designers/[id]`, `/designers/me`, `/plans/takedown`. Each route sends you home when the flag is off.
+- "+" post flow: step 1 of `/weka-tangazo` has a "Ramani" card (ruler icon, hint "Uza ramani za nyumba au jitangaze kama mbunifu"). It opens `RamaniPostSheet` with "Weka ramani" (`/plans/new`), "Wasifu wa mbunifu" (`/designers/me`) and a quiet "Ramani zangu" link. The open sheet is kept in the URL (`/weka-tangazo?post=ramani`), so a reload or a guest's return after login reopens it.
+- Entry points elsewhere: `RamaniLinkCard` on My posts (to `/plans/mine`), Favorites (to `/plans/saved`) and Search (a "Ramani" chip, plus a card when the query looks like a plan search). All hidden when the flag is off.
+- Registration is optional. Only permit-ready (signed) and construction sets need a verified registration; concept and developed designs do not (`rules.readiness_allowed`, `wizard.stepErrors`).
 - Open Graph tags (title, description, cover) on `/plans/[id]` and `/designers/[id]` (`src/lib/plans/meta.ts`).
 - Home: a "Ramani" tile (ruler icon) is added only when the flag is on.
 
@@ -81,6 +84,25 @@ order in the private bucket). The licence certificate is a PDF; anyone can check
 - Backend: `orders.py`, `reviews.py`, `licence.py`, `payments.py`, SQL `plans_orders.sql`, tests `backend/scripts/test_plan_orders.py` plus new cases in `test_plans_sql.py` (additive-only check, constraints, parallel release).
 - Frontend: orders list and detail, order sheet, review sheet and list, stars, saved, compare, licence check, admin Orders and Reviews tabs, chat system lines, seller analytics, OG tags, WhatsApp share, "Omba bei ya vifaa" (prefills the materials quote form on the next materials listing).
 - Checked in a browser at 360/390/430 px, light and dark, flag on against the local seed server: buyer, seller, custom request, review, dispute and admin journeys. With the flag off every Ramani route redirects home and Home shows nothing new.
+
+## Category entry points (audit, 9 Dec 2026)
+
+| Screen | Ramani | Note |
+| --- | --- | --- |
+| Home tiles | yes | "Plans" tile before Jobs |
+| "All" category sheet | yes | "House plans" row |
+| "+" chooser (`/weka-tangazo` step 1) | yes (added) | card opens the Ramani sheet |
+| Post wizard steps 2-5 | excluded | listing-only steps; plans use `/plans/new` |
+| Search suggestions and synonyms | yes | plan words suggest `/plans` |
+| Search results (`/search`) | yes (added) | "Ramani" chip and plan-search card |
+| Listing filters (filter sheet, category chips) | excluded | plans have their own filters on `/plans` |
+| Drawer | yes | "House plans" |
+| My posts (`/mypost`) | yes (added) | "Ramani zangu" card |
+| Favorites (`/favorites`) | yes (added) | "Ramani ulizohifadhi" card |
+| Notifications | yes | plan orders, requests and reviews ping the inbox; chat lines in Messages |
+| Admin | yes | `/admin` links to the Ramani queue (`/admin/plans`) |
+| Legacy category pages (`/nyumba`, `/maduka`, `/godown`, `/vifaa`, `/airbnb`) | excluded | listing categories only |
+| "Omba ramani maalum" | under `/plans` only | buyer action |
 
 ## How to run locally (no production data)
 ```

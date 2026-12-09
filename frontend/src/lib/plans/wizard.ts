@@ -113,7 +113,7 @@ export function stepErrors(step: WizardStep, draft: PlanDraft, ctx: { verified: 
   const today = ctx.today || new Date().toISOString().slice(0, 10);
   if (step === "seller") {
     if (!ctx.hasProfile) out.push("profile");
-    if (draft.readiness !== "concept" && !ctx.verified) out.push("readiness_unverified");
+    if (SIGNED.has(draft.readiness) && !ctx.verified) out.push("readiness_unverified");
   }
   if (step === "details") {
     if (draft.title.trim().length < 5) out.push("title");
