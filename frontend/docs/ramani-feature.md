@@ -1,7 +1,7 @@
 # Ramani: house plans marketplace and designer profiles
 
-Status: Phase A and the off-app Phase B are built. Everything is behind `PLANS_ENABLED`
-(backend) and `NEXT_PUBLIC_PLANS_ENABLED` (frontend). In-app payments stay off
+Status: Phase A and the off-app Phase B are built. Ramani is live. `PLANS_ENABLED`
+(backend) and `NEXT_PUBLIC_PLANS_ENABLED` (frontend) default to true and act as kill switches: set either to `false` to switch Ramani off. In-app payments stay off
 (`PLANS_PAYMENTS_ENABLED`, default false): orders are paid outside Jengo and the seller
 confirms receipt.
 

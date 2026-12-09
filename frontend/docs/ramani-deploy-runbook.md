@@ -4,7 +4,7 @@ How to switch on Ramani (house plans and designer profiles) in production, and h
 
 Nothing in this file has been run against production. Every step is for a person with production access, done in order, with a second person checking.
 
-Ramani ships dark: `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (frontend) are off unless set to `true`. With both off:
+Since 9 Dec 2026 Ramani is on by default. `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (frontend) are kill switches: they are on unless set to `false`. With both set to `false`:
 - the API answers 404 on every Ramani route;
 - the app shows no tile, drawer link or search suggestion;
 - `next.config.ts` redirects every Ramani page to `/home`.
@@ -18,7 +18,7 @@ Ramani ships dark: `PLANS_ENABLED` (backend) and `NEXT_PUBLIC_PLANS_ENABLED` (fr
 | `PLANS_ENABLED` | backend | `true` in step 5 | Master switch for the API. |
 | `PLANS_PAYMENTS_ENABLED` | backend | unset (false) | In-app payments are not built. Orders are paid outside Jengo. |
 | `PUBLIC_APP_URL` | backend | optional | Used in the licence PDF's verify link. Defaults to `https://jengo-pi.vercel.app`. |
-| `DUPLICATE_PREVIEW_CHECK` | backend | optional | Compares preview hashes to spot re-uploaded designs. |
+| `DUPLICATE_PREVIEW_CHECK` | backend | on by default | Compares preview hashes to spot re-uploaded designs. |
 | `SCANNER_MODE` | backend | `required` | `required`, `optional` or `disabled`. Defaults to `required` unless `DEBUG` is on. Never `disabled` in production. |
 | `CLAMD_HOST` | backend | your clamd host | Turns on the built-in ClamAV scanner. |
 | `CLAMD_PORT` | backend | `3310` | Optional. Defaults to 3310. |
@@ -167,8 +167,8 @@ A plain function `fn(data, filename)` returning `True`/`False` (or `"clean"`/`"r
 
 Turn the flags off first. That alone hides the feature and is fully reversible.
 
-1. Set `NEXT_PUBLIC_PLANS_ENABLED` back to unset or `false`, then rebuild and redeploy the frontend. Ramani pages redirect to `/home`.
-2. Unset `PLANS_ENABLED` on the backend and restart. Every Ramani route returns 404.
+1. Set `NEXT_PUBLIC_PLANS_ENABLED=false`, then rebuild and redeploy the frontend. Ramani pages redirect to `/home`.
+2. Set `PLANS_ENABLED=false` on the backend and restart. Every Ramani route returns 404.
 3. Leave the tables, functions and buckets in place. They do nothing while the flags are off, and they keep the designers' uploads and the audit trail.
 
 **Reversing the migrations.** Do this only if the product owner decides to remove Ramani for good, and only after exporting the data.
