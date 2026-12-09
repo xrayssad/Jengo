@@ -63,11 +63,11 @@ export const TYPICAL_SETBACKS: Copy = {
   en: "Typical distances only. Confirm with the planning authority.",
 };
 
-export const READINESS: Record<string, { label: Copy; note: Copy }> = {
+export const READINESS: Record<string, { label: Copy; note: Copy; short?: Copy }> = {
   concept: { label: { sw: "Wazo", en: "Concept" }, note: CONCEPT_LABEL },
-  developed_design: { label: { sw: "Muundo kamili", en: "Developed design" }, note: { sw: "Michoro ya kina, bado haijasainiwa", en: "Detailed drawings, not yet signed" } },
-  permit_set_signed: { label: { sw: "Seti ya kibali (imesainiwa)", en: "Signed permit set" }, note: { sw: "Imesainiwa na wataalamu waliosajiliwa", en: "Signed by registered professionals" } },
-  construction_set: { label: { sw: "Seti ya ujenzi", en: "Construction set" }, note: { sw: "Michoro kamili ya ujenzi", en: "Full construction drawings" } },
+  developed_design: { label: { sw: "Muundo kamili", en: "Developed design" }, short: { sw: "Muundo kamili", en: "Developed" }, note: { sw: "Michoro ya kina, bado haijasainiwa", en: "Detailed drawings, not yet signed" } },
+  permit_set_signed: { label: { sw: "Seti ya kibali (imesainiwa)", en: "Signed permit set" }, short: { sw: "Imesainiwa", en: "Signed" }, note: { sw: "Imesainiwa na wataalamu waliosajiliwa", en: "Signed by registered professionals" } },
+  construction_set: { label: { sw: "Seti ya ujenzi", en: "Construction set" }, short: { sw: "Seti ya ujenzi", en: "Construction" }, note: { sw: "Michoro kamili ya ujenzi", en: "Full construction drawings" } },
 };
 
 export const STYLES: Record<string, Copy> = {
@@ -178,6 +178,7 @@ export const UI = {
   tileLong: { sw: "Ramani za nyumba", en: "House plans" },
   listNote: { sw: "Ramani za nyumba kutoka kwa wabunifu", en: "House plans from designers" },
   from: { sw: "kuanzia TSh {n}", en: "from TSh {n}" },
+  fromWord: { sw: "kuanzia", en: "from" },
   beds: { sw: "vyumba {n}", en: "{n} bed" },
   floors: { sw: "ghorofa {n}", en: "{n} floor" },
   plotMin: { sw: "kiwanja {w}×{d} m", en: "plot {w}×{d} m" },
@@ -208,6 +209,7 @@ export const UI = {
   unknown: { sw: "Hatuna vipimo vya kutosha", en: "Not enough measurements" },
   margin: { sw: "Nafasi iliyobaki: {n} m", en: "Spare room: {n} m" },
   rotated: { sw: "Imegeuzwa ili itoshee", en: "Turned to fit" },
+  short: { sw: "Inapungua: {n} m", en: "Short by: {n} m" },
   buildable: { sw: "Eneo la kujenga", en: "Buildable area" },
   footprint: { sw: "Nyumba", en: "House" },
   packages: { sw: "Vifurushi na leseni", en: "Packages and licences" },

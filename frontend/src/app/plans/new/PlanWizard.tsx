@@ -333,7 +333,7 @@ export default function PlanWizard() {
           {items.map((item) => (
             <div key={item.id} className="shot">
               <img src={item.url} alt="" loading="lazy" />
-              <button type="button" className="shot-x" aria-label="Remove" onClick={() => removeMedia(item)}>
+              <button type="button" className="shot-x" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => removeMedia(item)}>
                 <span>×</span>
               </button>
             </div>
@@ -543,7 +543,7 @@ export default function PlanWizard() {
                       <div className="flex items-center justify-between">
                         <p className="plan-h2">{c(UI.packages)} {index + 1}</p>
                         {draft.packages.length > 1 ? (
-                          <button type="button" className="soft-icon-btn" aria-label="Remove" onClick={() => set("packages", draft.packages.filter((_, i) => i !== index))}>
+                          <button type="button" className="soft-icon-btn" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => set("packages", draft.packages.filter((_, i) => i !== index))}>
                             <Trash2 size={16} />
                           </button>
                         ) : null}

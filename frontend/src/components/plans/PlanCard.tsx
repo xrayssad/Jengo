@@ -19,7 +19,7 @@ export default function PlanCard({ plan, index = 0, compact = false }: { plan: P
   ].filter(Boolean) as { icon: React.ReactNode; text: string }[];
   const plot = plan.min_plot_w && plan.min_plot_d ? c(UI.plotMin, { w: plan.min_plot_w, d: plan.min_plot_d }) : "";
   const badges: string[] = [];
-  if (plan.readiness !== "concept") badges.push(c(READINESS[plan.readiness]?.label));
+  if (plan.readiness !== "concept") badges.push(c(READINESS[plan.readiness]?.short || READINESS[plan.readiness]?.label));
   if (plan.fit) badges.push(c(plan.fit === "fits" ? UI.fits : UI.tight));
   const tick = plan.seller_verified || plan.seller?.blue_tick;
   // The whole card opens the plan: a tap on the text reuses the photo link, buttons keep their own action.
@@ -49,8 +49,9 @@ export default function PlanCard({ plan, index = 0, compact = false }: { plan: P
         ) : null}
       </div>
       <div className="card-copy" onClick={tapCopy}>
+          {plan.price_from ? <p className="plan-from">{c(UI.fromWord)}</p> : null}
           <p className="card-price">
-            <span>{plan.price_from ? c(UI.from, { n: formatPrice(plan.price_from) }) : "—"}</span>
+            <span>{plan.price_from ? `TSh ${formatPrice(plan.price_from)}` : "—"}</span>
           </p>
           <p className="card-title">
             <span>{plan.title}</span>

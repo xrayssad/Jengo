@@ -166,7 +166,7 @@ export default function RequestForm() {
               {form.sketch_url ? (
                 <div className="shot">
                   <img src={form.sketch_url} alt="" />
-                  <button type="button" className="shot-x" aria-label="Remove" onClick={() => set("sketch_url", "")}><span>×</span></button>
+                  <button type="button" className="shot-x" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => set("sketch_url", "")}><span>×</span></button>
                 </div>
               ) : (
                 <button type="button" className="shot" onClick={() => sketchInput.current?.click()}>

@@ -87,6 +87,17 @@
   gap: 8px;
 }
 
+.plan-inline > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-inline > .btn-primary {
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .plan-search {
   display: flex;
   align-items: center;
@@ -195,11 +206,13 @@
 }
 
 .plan-filter-actions {
+  /* The sheet body keeps 16px of bottom padding; reach over it so no chip shows under the buttons. */
   position: sticky;
-  bottom: 0;
+  bottom: -16px;
   display: flex;
   gap: 10px;
-  padding: 12px 0 calc(4px + env(safe-area-inset-bottom));
+  margin-bottom: -16px;
+  padding: 12px 0 calc(20px + env(safe-area-inset-bottom));
   background: var(--surface);
 }
 
@@ -940,4 +953,30 @@
   .plan-shortcut {
     transition: none;
   }
+}
+
+.plan-from {
+  margin: 0;
+  color: var(--text-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.plan-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-cta .detail-cta {
+  min-width: 0;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+.plan-cta .detail-cta-row > .detail-cta:last-child {
+  flex: 0 0 48px;
+  padding-inline: 0;
 }

@@ -18,6 +18,13 @@ import {
 import { REPORT_REASONS, SELLER_TYPES } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
 
+const STATUS: Record<string, { sw: string; en: string }> = {
+  pending: { sw: "Zinasubiri", en: "Pending" },
+  verified: { sw: "Zimehakikiwa", en: "Verified" },
+  rejected: { sw: "Zimekataliwa", en: "Rejected" },
+  resolved: { sw: "Zimeshughulikiwa", en: "Resolved" },
+};
+
 const T = {
   title: { sw: "Ramani: ukaguzi", en: "Plans review" },
   note: { sw: "Usajili wa wabunifu na ripoti", en: "Designer registrations and reports" },
@@ -98,7 +105,7 @@ function Desk() {
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
           {statuses.map((item) => (
             <button key={item} type="button" className={status === item ? "filter-chip is-on" : "filter-chip"} onClick={() => { setStatus(item); setOpen(null); }}>
-              {item}
+              {c(STATUS[item]) || item}
             </button>
           ))}
         </div>
@@ -116,7 +123,7 @@ function Desk() {
                 >
                   <p className="text-sm font-semibold">{reg.designer_name} · {c(SELLER_TYPES[reg.seller_type])}</p>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
-                    {reg.body === "OTHER" ? reg.body_other : reg.body} {reg.number} · {reg.expires_on} · {reg.status} · {timeAgo(reg.submitted_at)}
+                    {reg.body === "OTHER" ? reg.body_other : reg.body} {reg.number} · {reg.expires_on} · {c(STATUS[reg.status]) || reg.status} · {timeAgo(reg.submitted_at)}
                   </p>
                 </button>
               ))}

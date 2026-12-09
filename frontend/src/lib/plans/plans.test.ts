@@ -130,6 +130,12 @@ test("wizard payload uses numbers and drops signers for concept plans", () => {
   assert.deepEqual(payload.signers, {});
 });
 
+test("wizard payload leaves unfinished packages on the device", () => {
+  const draft = emptyDraft();
+  const payload = toPayload(draft) as { packages: unknown[] };
+  assert.deepEqual(payload.packages, []);
+});
+
 test("wizard rebuilds a draft from a saved plan", () => {
   const draft = fromPlan({
     title: "T",

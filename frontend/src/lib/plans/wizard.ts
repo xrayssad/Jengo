@@ -200,7 +200,8 @@ export function toPayload(draft: PlanDraft): Record<string, unknown> {
     scale: draft.scale.trim(),
     metric: true,
     signers: SIGNED.has(draft.readiness) ? draft.signers : {},
-    packages: draft.packages.map((pkg) => ({
+    // Drafts are saved between steps; a package the seller has not finished stays on the device until it is complete.
+    packages: draft.packages.filter((pkg) => pkg.name.trim() && (n(pkg.price) ?? 0) > 0 && pkg.license).map((pkg) => ({
       name: pkg.name.trim(),
       price: n(pkg.price),
       license: pkg.license,

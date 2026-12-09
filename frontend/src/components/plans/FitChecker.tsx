@@ -58,9 +58,11 @@ export function FitAnswer({ result }: { result: FitResult }) {
       <p className="fit-verdict">
         <Icon size={18} aria-hidden />
         <strong>{c(label)}</strong>
-        {result.margin != null && tone !== "unknown" ? <span>{c(UI.margin, { n: result.margin })}</span> : null}
+        {result.margin != null && tone !== "unknown" ? (
+          <span>{result.margin < 0 ? c(UI.short, { n: Math.abs(result.margin) }) : c(UI.margin, { n: result.margin })}</span>
+        ) : null}
       </p>
-      {result.rotated ? <p className="plan-fine">{c(UI.rotated)}</p> : null}
+      {result.rotated && result.verdict !== "no" ? <p className="plan-fine">{c(UI.rotated)}</p> : null}
       {result.plot && result.buildable ? <FitDiagram result={result} /> : null}
     </div>
   );
@@ -71,7 +73,7 @@ function FitDiagram({ result }: { result: FitResult }) {
   const { c } = usePlansCopy();
   const plot = result.plot!;
   const sb = result.setbacks!;
-  const size = 220;
+  const size = 180;
   const scale = size / Math.max(plot.w, plot.d);
   const pw = plot.w * scale;
   const pd = plot.d * scale;
@@ -86,7 +88,7 @@ function FitDiagram({ result }: { result: FitResult }) {
   const fy = by + (bd - fd) / 2;
   return (
     <figure className="fit-diagram">
-      <svg viewBox={`-6 -6 ${pw + 12} ${pd + 28}`} width="100%" style={{ maxWidth: pw + 12 }} role="img" aria-label={`${plot.w} × ${plot.d} m`}>
+      <svg viewBox={`-6 -6 ${pw + 12} ${pd + 28}`} width={pw + 12} height={pd + 34} style={{ maxWidth: "100%", height: "auto" }} role="img" aria-label={`${plot.w} × ${plot.d} m`}>
         <rect x={0} y={0} width={pw} height={pd} className="fit-plot" rx={3} />
         {bw > 0 && bd > 0 ? <rect x={bx} y={by} width={bw} height={bd} className="fit-build" rx={2} /> : null}
         {fp ? <rect x={fx} y={fy} width={fw} height={fd} className={`fit-house is-${result.verdict}`} rx={2} /> : null}

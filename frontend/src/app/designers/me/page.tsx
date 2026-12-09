@@ -270,7 +270,7 @@ export default function DesignerMePage() {
                   <div className="plan-inline">
                     <input className="wizard-input" placeholder={c(TEXT.year)} inputMode="numeric" value={item.year ?? ""} onChange={(e) => set("portfolio", form.portfolio.map((p, i) => (i === index ? { ...p, year: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null } : p)))} />
                     {chip(item.built, c(TEXT.built), () => set("portfolio", form.portfolio.map((p, i) => (i === index ? { ...p, built: !p.built } : p))), "built")}
-                    <button type="button" className="soft-icon-btn" aria-label="Remove" onClick={() => set("portfolio", form.portfolio.filter((_, i) => i !== index))}>
+                    <button type="button" className="soft-icon-btn" aria-label={c({ sw: "Ondoa", en: "Remove" })} onClick={() => set("portfolio", form.portfolio.filter((_, i) => i !== index))}>
                       <Trash2 size={16} />
                     </button>
                   </div>

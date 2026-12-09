@@ -78,9 +78,9 @@ export default function MyPlansPage() {
               <div><Link href="/designers/me" className="btn-primary px-4">{c(T.profile)}</Link></div>
             </div>
           ) : null}
-          <div className="plan-inline">
+          <div className="flex gap-2">
             <Link href="/plans/new" className="btn-primary flex-1 inline-flex items-center justify-center gap-2 py-3 text-sm"><Plus size={16} aria-hidden />{c(T.add)}</Link>
-            <Link href="/designers/me" className="btn-secondary inline-flex items-center justify-center px-4 py-3 text-sm">{c(T.profile)}</Link>
+            <Link href="/designers/me" className="btn-secondary inline-flex flex-none items-center justify-center whitespace-nowrap px-4 py-3 text-sm">{c(T.profile)}</Link>
           </div>
 
           {totals ? (
