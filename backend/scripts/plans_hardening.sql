@@ -55,7 +55,18 @@ create table if not exists public.plan_view_marks (
   primary key (plan_id, viewer_key, window_start)
 );
 
-alter table public.plan_inquiries add column if not exists day date not null default current_date;
+-- First run only: existing rows get the day they were made, not today. If one buyer
+-- asked twice on the same day by the same channel, the unique index below fails; the
+-- runbook has the query that finds those rows before this script runs.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'plan_inquiries' and column_name = 'day') then
+    alter table public.plan_inquiries add column day date;
+    update public.plan_inquiries set day = (created_at at time zone 'UTC')::date;
+    alter table public.plan_inquiries alter column day set default current_date;
+    alter table public.plan_inquiries alter column day set not null;
+  end if;
+end $$;
 create unique index if not exists plan_inquiries_daily_uidx on public.plan_inquiries (plan_id, buyer_id, channel, day);
 
 create or replace function public.plan_record_view(p_plan uuid, p_viewer text, p_window_minutes int default 30)

@@ -43,7 +43,7 @@ Status: Phase A in progress. Everything is behind `PLANS_ENABLED` (backend) and
 
 ## Progress log
 - Step 0 done.
-- Phase A backend: `backend/app/plans/` (config, rules, files, store, api), SQL `backend/scripts/plans.sql`, tests `backend/scripts/test_plans.py` (35 tests, in-memory store and mock storage), local demo `backend/scripts/seed_plans.py` (refuses unless `DEBUG=true`).
+- Phase A backend: `backend/app/plans/` (config, rules, files, store, api), SQL `backend/scripts/plans.sql`, tests `backend/scripts/test_plans.py` (in-memory store and mock storage), SQL tests `backend/scripts/test_plans_sql.py` (throwaway local PostgreSQL), local demo `backend/scripts/seed_plans.py` (refuses unless `DEBUG=true`).
 - Phase A frontend: routes `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/plans/takedown`, `/designers`, `/designers/[id]`, `/designers/me`, `/admin/plans`; Home tile, drawer link, search suggestion and the plot-page block, all behind the flag. When the flag is off, `next.config.ts` redirects every Ramani route to `/home`.
 
 ## How to run locally (no production data)
@@ -55,23 +55,21 @@ To sign in, set localStorage `jengo_token` and `jengo_user` to a demo user (`dem
 
 Tests:
 ```
-cd backend && venv/bin/python -m unittest scripts.test_plans
+cd backend && venv/bin/python -m unittest scripts.test_plans scripts.test_plans_sql
 cd frontend && npm test
 ```
 
 ## Deploy order
-1. Deploy the backend code. Install requirements (adds Pillow and pypdfium2).
-2. Run `backend/scripts/plans.sql` in the Supabase SQL editor (creates the tables and enables RLS).
-3. Create storage buckets `plan-previews` (public) and `plan-files` (private).
-4. Set backend `PLANS_ENABLED=true` and restart. Optional: `DUPLICATE_PREVIEW_CHECK=true`.
-5. Set frontend `NEXT_PUBLIC_PLANS_ENABLED=true` and rebuild.
-6. Make sure at least one admin (`profiles.role='admin'`) can open `/admin/plans`.
+Follow [ramani-deploy-runbook.md](ramani-deploy-runbook.md): backup and staging first, backend with flags off, `plans.sql` then `plans_hardening.sql`, read-only smoke tests, backend flag, then frontend flag and rebuild. It also covers buckets, environment variable names, the scanner, monitoring and rollback.
+
+Legal texts and questions for a lawyer and AQRB: [ramani-legal-review.md](ramani-legal-review.md).
 
 ## Known limits and remaining work
 - Phase B (purchases, `PLANS_PURCHASE_ENABLED`) and Phase C are not built.
-- Plan inquiries are stored and shown on the seller dashboard; contact goes by call or WhatsApp, not the in-app chat.
-- Request sketches upload to the public bucket through the designer image route.
-- View, save and inquiry counters use read-then-write and are not atomic.
-- The virus-scan hook accepts everything until a scanner is plugged in with `set_scanner`.
-- Rate limits are in memory, per process.
+- Without a scanner (`CLAMD_HOST` or `set_scanner`) in `required` mode, deliverables, PDF attachments and registration PDFs wait for an admin in the Files tab.
+- Covers and gallery images are marked clean because the served bytes are rebuilt from pixels; the original is still scanned when a scanner exists.
+- EXIF/GPS is removed from images only. PDF metadata (author, software) is kept.
+- An inquiry counts once per buyer, plan, channel and day.
+- Rate limits key on the IP the backend sees; behind a proxy, uvicorn needs `--proxy-headers`.
+- Blocking applies to plan chats only; the app has no general block list yet.
 - Legal texts in `src/lib/plans/copy.ts` need review by a lawyer, and the signer rules by AQRB/ERB.

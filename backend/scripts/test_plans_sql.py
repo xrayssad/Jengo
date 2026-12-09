@@ -52,9 +52,19 @@ class PlanSqlTest(unittest.TestCase):
         with cls.connect() as conn, conn.cursor() as cur:
             for role in ("anon", "authenticated", "service_role"):
                 cur.execute(f"create role {role} nologin")
-            for name in ("plans.sql", "plans_hardening.sql"):
-                with open(os.path.join(HERE, name)) as handle:
-                    cur.execute(handle.read())
+            with open(os.path.join(HERE, "plans.sql")) as handle:
+                cur.execute(handle.read())
+            # Rows written by the Phase A code before the hardening script: the same buyer
+            # asked by call on two different days.
+            cls.old_plan, cls.old_buyer = str(uuid.uuid4()), str(uuid.uuid4())
+            cur.execute("insert into public.plans (id, seller_id, code, title, status) values (%s, %s, 'RM-OLD001', 'Old', 'published')", (cls.old_plan, str(uuid.uuid4())))
+            for days in (3, 1):
+                cur.execute(
+                    "insert into public.plan_inquiries (plan_id, seller_id, buyer_id, channel, created_at) values (%s, %s, %s, 'call', now() - make_interval(days => %s))",
+                    (cls.old_plan, str(uuid.uuid4()), cls.old_buyer, days),
+                )
+            with open(os.path.join(HERE, "plans_hardening.sql")) as handle:
+                cur.execute(handle.read())
             # Running the hardening file twice must also work.
             with open(os.path.join(HERE, "plans_hardening.sql")) as handle:
                 cur.execute(handle.read())
@@ -164,6 +174,13 @@ class PlanSqlTest(unittest.TestCase):
             allowed = self.one("select has_function_privilege(%s, 'public.plan_throttle_hit(text, integer, integer)', 'execute')", (role,))[0]
             self.assertFalse(allowed, role)
         self.assertTrue(self.one("select has_function_privilege('service_role', 'public.plan_set_saved(uuid, uuid, boolean)', 'execute')")[0])
+
+    def test_existing_inquiries_keep_the_day_they_were_made(self):
+        days = self.one(
+            "select array_agg(day = (created_at at time zone 'UTC')::date) from public.plan_inquiries where plan_id = %s",
+            (self.old_plan,),
+        )[0]
+        self.assertEqual(days, [True, True])
 
     def test_scan_status_is_constrained_and_sketch_url_is_gone(self):
         request = self.one("insert into public.plan_requests (buyer_id, region) values (%s, 'Pwani') returning id", (str(uuid.uuid4()),))[0]
