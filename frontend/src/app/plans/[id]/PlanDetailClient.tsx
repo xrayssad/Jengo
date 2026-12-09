@@ -41,7 +41,6 @@ import { afterSheet } from "@/lib/plans/afterSheet";
 import { MATERIALS_NOTE_KEY, materialsNote, readCompare, toggleCompare, whatsappShare, writeCompare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
 import { goBack } from "@/lib/navigation";
-import { POST_ENTRY } from "@/lib/plans/copy";
 
 const FACT = {
   bedrooms: { sw: "Vyumba vya kulala", en: "Bedrooms" },
@@ -512,9 +511,6 @@ export default function PlanDetailClient({ id }: { id: string }) {
                 <Pencil size={14} aria-hidden />
                 {c(FACT.edit)}
               </Link>
-              {seller?.has_profile === false ? (
-                <Link href="/designers/me" className="plan-link-btn">{c(POST_ENTRY.promote)}</Link>
-              ) : null}
             </>
           ) : (
             <ReportSheet targetType="plan" targetId={plan.id} />

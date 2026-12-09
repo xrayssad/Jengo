@@ -24,6 +24,9 @@ DEMO_USERS = {
     "demo-asha": {"full_name": "Asha Mbunifu", "username": "asha", "is_verified": True, "phone": "+255700000011"},
     "demo-baraka": {"full_name": "Baraka Fundi", "username": "baraka", "phone": "+255700000012"},
     "demo-admin": {"full_name": "Admin Jengo", "username": "admin", "role": "admin"},
+    # A seller with a published plan and no designer profile, and a user with no plans.
+    "demo-seller": {"full_name": "Juma Muuzaji", "username": "juma", "phone": "+255700000013"},
+    "demo-new": {"full_name": "Rehema Mpya", "username": "rehema"},
 }
 
 
@@ -123,6 +126,18 @@ PLANS = [
         "formats": ["pdf"],
         "packages": [{"name": "Mchoro wa wazo", "price": 120000, "license": "study_set", "formats": ["pdf"], "delivery_days": 1}],
     },
+    {
+        "owner": "demo-seller",
+        "title": "Bungalow ya vyumba 3 ya kisasa",
+        "description": "Bungalow ya vyumba vitatu, sebule kubwa na jiko la wazi. Wazo la mwanzo.",
+        "style": "bungalow", "floors": 1, "bedrooms": 3, "bathrooms": 2, "built_area_m2": 110,
+        "footprint_w": 12, "footprint_d": 9.5, "roof_type": "hip",
+        "cost_low": 55000000, "cost_high": 75000000, "finish_level": "standard",
+        "readiness": "concept",
+        "included": {"floor_plans": True, "elevations": True},
+        "formats": ["pdf"],
+        "packages": [{"name": "Seti ya msingi", "price": 150000, "license": "single_build", "formats": ["pdf"], "delivery_days": 2}],
+    },
 ]
 
 
@@ -186,7 +201,7 @@ def seed(db, blobs, base_url: str) -> None:
             **{k: clean.get(k) for k in clean},
             "id": plan_id, "code": R.plan_code(plan_id), "seller_id": owner, "status": "published",
             "cover_url": cover_url, "price_from": R.price_from(packages),
-            "views_count": [214, 88, 31][index], "saves_count": [12, 5, 1][index], "inquiries_count": [7, 2, 0][index],
+            "views_count": [214, 88, 31, 9][index], "saves_count": [12, 5, 1, 0][index], "inquiries_count": [7, 2, 0, 0][index],
             "published_at": now_iso(), "updated_at": now_iso(),
         }
         db.insert("plans", row)

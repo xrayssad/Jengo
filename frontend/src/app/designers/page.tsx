@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Users } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { ListingFeedSkeleton } from "@/components/Skeletons";
 import DesignerRow from "@/components/plans/DesignerRow";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
@@ -17,7 +16,6 @@ const TEXT = {
   anyRegion: { sw: "Mikoa yote", en: "All regions" },
   verified: { sw: "Waliohakikiwa", en: "Verified" },
   none: { sw: "Hakuna wabunifu bado", en: "No designers yet" },
-  join: { sw: "Jitangaze kama mbunifu", en: "List yourself as a designer" },
 };
 
 export default function DesignersPage() {
@@ -95,10 +93,6 @@ export default function DesignersPage() {
           {chip(!region, c(TEXT.anyRegion), () => setRegion(""), "any")}
           {REGIONS.map((name) => chip(region === name, name, () => setRegion(region === name ? "" : name), name))}
         </div>
-        <Link href="/designers/me" className="btn-secondary flex items-center justify-center gap-2 w-full py-3 text-sm">
-          <Users size={16} aria-hidden />
-          {c(TEXT.join)}
-        </Link>
         {loading && !items.length ? <ListingFeedSkeleton count={3} layout="list" /> : null}
         {!loading && error ? <p className="wizard-error">{error}</p> : null}
         {!loading && !error && !items.length ? <p className="text-center py-10" style={{ color: "var(--muted)" }}>{c(TEXT.none)}</p> : null}

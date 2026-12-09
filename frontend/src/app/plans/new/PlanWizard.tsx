@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, ImagePlus, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
@@ -54,8 +53,8 @@ const T = {
   saving: { sw: "Inahifadhi…", en: "Saving…" },
   seller: { sw: "Wewe ni nani? (hiari)", en: "Who are you? (optional)" },
   sellerHint: {
-    sw: "Hatua hii ni ya hiari. Ramani ya wazo haihitaji usajili wala wasifu wa mbunifu.",
-    en: "This step is optional. A concept plan needs no registration and no designer profile.",
+    sw: "Hatua hii ni ya hiari. Ramani ya wazo haihitaji usajili.",
+    en: "This step is optional. A concept plan needs no registration.",
   },
   sellerType: { sw: "Wewe ni", en: "You are" },
   sellerName: { sw: "Jina litakaloonekana", en: "Name shown on the plan" },
@@ -77,10 +76,6 @@ const T = {
     sw: "Imefungwa: inahitaji usajili uliohakikiwa na admin (AQRB, na ERB kwa ramani za kibali). Tuma usajili, kisha subiri uhakiki.",
     en: "Locked: needs a registration verified by an admin (AQRB, plus ERB for permit sets). Send your registration, then wait for the check.",
   },
-  promote: { sw: "Jitangaze kama mbunifu (hiari)", en: "Advertise as a designer (optional)" },
-  noProfile: { sw: "Tengeneza wasifu wa mbunifu kwanza.", en: "Create your designer profile first." },
-  makeProfile: { sw: "Tengeneza wasifu", en: "Create profile" },
-  editProfile: { sw: "Badilisha wasifu", en: "Edit profile" },
   notVerified: {
     sw: "Usajili ni hiari. Ramani za kibali (zenye sahihi) na za ujenzi zinahitaji usajili uliothibitishwa na admin.",
     en: "Registration is optional. Permit-ready (signed) and construction sets need a registration verified by an admin.",
@@ -432,9 +427,6 @@ export default function PlanWizard() {
             <h1 className="font-heading text-4xl">{c(T.published)}</h1>
             <button type="button" className="btn-primary" onClick={() => router.push(`/plans/${planId}`)}>{c(T.view)}</button>
             <button type="button" className="btn-secondary" onClick={() => router.push("/plans/mine")}>{c(T.mine)}</button>
-            {me?.profile ? null : (
-              <Link href="/designers/me" className="plan-link-btn">{c(T.promote)}</Link>
-            )}
           </div>
         </main>
       </AuthGate>

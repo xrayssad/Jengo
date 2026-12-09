@@ -506,11 +506,9 @@ export const REQUEST_FLOW = {
 /** The Ramani card in the "+" post flow (/weka-tangazo step 1) and its sheet. */
 export const POST_ENTRY = {
   name: { sw: "Ramani", en: "House plans" },
-  hint: { sw: "Uza ramani za nyumba au jitangaze kama mbunifu", en: "Sell house plans or advertise as a designer" },
+  hint: { sw: "Uza ramani za nyumba", en: "Sell house plans" },
   mine: { sw: "Ramani zangu", en: "My plans" },
-  promote: { sw: "Jitangaze kama mbunifu, hiari", en: "Advertise as a designer, optional" },
-  promoteHint: { sw: "Wasifu wako utaonekana kwenye orodha ya wabunifu", en: "Your profile appears in the designer directory" },
-  mineHint: { sw: "Ramani, oda za wateja na wasifu wako wa mbunifu", en: "Your plans, customer orders and designer profile" },
+  mineHint: { sw: "Ramani zako na oda za wateja", en: "Your plans and customer orders" },
   saved: { sw: "Ramani ulizohifadhi", en: "Saved house plans" },
   savedHint: { sw: "Ramani na wabunifu uliowahifadhi", en: "Plans and designers you saved" },
   search: { sw: "Tafuta kwenye ramani za nyumba", en: "Search house plans" },

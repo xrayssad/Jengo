@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, Phone, ShieldAlert } from "lucide-react";
+import { Lock, MessageCircle, Phone, ShieldAlert } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import BottomSheet from "@/components/BottomSheet";
 import ScreenHeader from "@/components/ScreenHeader";
@@ -20,9 +20,9 @@ import { goBack } from "@/lib/navigation";
 const T = {
   title: { sw: "Maombi ya ramani", en: "Plan requests" },
   mine: { sw: "Maombi yangu", en: "My requests" },
-  inbox: { sw: "Kwa wabunifu", en: "For designers" },
+  inbox: { sw: "Kwa wauzaji", en: "For sellers" },
   none: { sw: "Hakuna maombi bado.", en: "No requests yet." },
-  noQuotes: { sw: "Bado hakuna bei. Wabunifu wataleta bei hapa.", en: "No quotes yet. Designers' quotes appear here." },
+  noQuotes: { sw: "Bado hakuna bei. Wauzaji wataleta bei hapa.", en: "No quotes yet. Sellers' quotes appear here." },
   accept: { sw: "Chagua huyu", en: "Choose this one" },
   accepted: { sw: "Umechagua", en: "Chosen" },
   close: { sw: "Funga ombi", en: "Close request" },
@@ -34,8 +34,9 @@ const T = {
   yourQuote: { sw: "Bei yako: TSh {p} · siku {d}", en: "Your quote: TSh {p} · {d} days" },
   plot: { sw: "Kiwanja", en: "Plot" },
   budget: { sw: "Bajeti", en: "Budget" },
-  needProfile: { sw: "Tengeneza wasifu wa mbunifu ili uone maombi.", en: "Create a designer profile to see requests." },
-  profile: { sw: "Wasifu", en: "Profile" },
+  needPlan: { sw: "Weka ramani yako ili uone maombi na utume bei", en: "Post your plan to see requests and send quotes" },
+  addPlan: { sw: "Weka ramani", en: "Post a plan" },
+  hiddenFiles: { sw: "Viambatisho {n} vya mteja vitafunguka akikubali bei yako.", en: "{n} attachment(s) from the buyer open once your quote is accepted." },
   new: { sw: "Omba ramani maalum", en: "Request a custom plan" },
 };
 
@@ -56,6 +57,7 @@ export default function RequestsClient() {
   const [mine, setMine] = useState<PlanRequest[]>([]);
   const [inbox, setInbox] = useState<PlanRequest[]>([]);
   const [inboxError, setInboxError] = useState("");
+  const [needPlan, setNeedPlan] = useState(false);
   const [error, setError] = useState("");
   const [quoting, setQuoting] = useState<PlanRequest | null>(null);
   const [quote, setQuote] = useState({ price: "", days: "", message: "" });
@@ -67,8 +69,14 @@ export default function RequestsClient() {
       .then((res) => {
         setInbox(res.items || []);
         setInboxError("");
+        setNeedPlan(false);
       })
-      .catch((err) => setInboxError(err instanceof Error ? err.message : ""));
+      .catch((err) => {
+        // 403: no published plan yet. Anything else is a plain error.
+        const forbidden = (err as { status?: number })?.status === 403;
+        setNeedPlan(forbidden);
+        setInboxError(forbidden ? "" : err instanceof Error ? err.message : "");
+      });
     fetchEngagedRequests().then((res) => setEngaged(res.items || [])).catch(() => setEngaged([]));
   };
   useEffect(load, []);
@@ -129,7 +137,7 @@ export default function RequestsClient() {
                       <div key={q.id} className={q.status === "accepted" ? "plan-quote is-on" : "plan-quote"}>
                         <div className="plan-package-head">
                           <strong className="plan-inline">
-                            <Link href={`/designers/${q.designer.id}`}>{q.designer.firm_name || q.designer.name}</Link>
+                            {q.designer.has_profile ? <Link href={`/designers/${q.designer.id}`}>{q.designer.firm_name || q.designer.name}</Link> : <span>{q.designer.firm_name || q.designer.name}</span>}
                             {q.designer.blue_tick ? <VerifiedBadge size="sm" /> : null}
                             {q.designer.verified ? <span className="plan-badge is-verified">{c(VERIFIED_MARK)}</span> : null}
                           </strong>
@@ -193,19 +201,21 @@ export default function RequestsClient() {
             </>
           ) : (
             <>
-              {inboxError ? (
+              {needPlan ? (
                 <div className="wizard-banner">
-                  <p>{c(T.needProfile)}</p>
-                  <div><Link href="/designers/me" className="btn-primary px-4">{c(T.profile)}</Link></div>
+                  <p>{c(T.needPlan)}</p>
+                  <div><Link href="/plans/new" className="btn-primary inline-flex px-4 py-2 text-sm">{c(T.addPlan)}</Link></div>
                 </div>
               ) : null}
-              {!inboxError && !inbox.length ? <p className="plan-fine text-center py-6">{c(T.none)}</p> : null}
+              {inboxError ? <p className="wizard-error">{inboxError}</p> : null}
+              {!needPlan && !inboxError && !inbox.length ? <p className="plan-fine text-center py-6">{c(T.none)}</p> : null}
               {inbox.map((req) => (
                 <article key={req.id} className="seller-card">
                   <p className="plan-fine">{timeAgo(req.created_at)}{req.timeline ? ` · ${req.timeline}` : ""}</p>
                   <p className="plan-text mt-1">{summary(req, c)}</p>
                   {req.style_notes ? <p className="plan-fine">{req.style_notes}</p> : null}
                   <AttachmentList requestId={req.id} items={req.attachments} />
+                  {req.attachments_hidden ? <p className="plan-fine"><Lock size={12} aria-hidden className="mr-1 inline align-[-1px]" />{c(T.hiddenFiles, { n: req.attachments_hidden })}</p> : null}
                   {req.my_quote ? <p className="plan-fine mt-1">{c(T.yourQuote, { p: formatPrice(req.my_quote.price), d: req.my_quote.days })}</p> : null}
                   <button
                     type="button"

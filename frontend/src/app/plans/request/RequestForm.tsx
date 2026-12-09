@@ -16,7 +16,7 @@ import "@/components/plans/plans.css";
 import { goBack } from "@/lib/navigation";
 
 const T = {
-  note: { sw: "Wabunifu watakutumia bei na muda", en: "Designers send you a price and a timeline" },
+  note: { sw: "Wauzaji wa ramani watakutumia bei na muda", en: "Plan sellers send you a price and a timeline" },
   region: { sw: "Mkoa", en: "Region" },
   choose: { sw: "Chagua mkoa", en: "Choose a region" },
   plot: { sw: "Kiwanja: upana × urefu (m)", en: "Plot: width × depth (m)" },
@@ -29,15 +29,15 @@ const T = {
   style: { sw: "Mtindo na mahitaji", en: "Style and needs" },
   timeline: { sw: "Unahitaji lini?", en: "When do you need it?" },
   sketch: { sw: "Mchoro au picha za kiwanja (si lazima)", en: "Plot sketch or photos (optional)" },
-  private: { sw: "Faili hizi ni binafsi: wewe, wabunifu wanaoona ombi hili na wasimamizi tu ndio wanaweza kuzifungua. Mahali (GPS) kwenye picha huondolewa.", en: "These files are private: only you, the designers who can see this request and admins can open them. Location (GPS) data is removed from photos." },
+  private: { sw: "Faili hizi ni binafsi: wewe, muuzaji uliyemchagua au ambaye umekubali bei yake, na wasimamizi tu ndio wanaweza kuzifungua. Wauzaji wengine wanaona maelezo ya ombi tu. Mahali (GPS) kwenye picha huondolewa.", en: "These files are private: only you, the seller you invited or whose quote you accept, and admins can open them. Other sellers see the brief only. Location (GPS) data is removed from photos." },
   attachType: { sw: "Weka picha (JPG, PNG, WEBP) au PDF tu.", en: "Add photos (JPG, PNG, WEBP) or a PDF only." },
   attachSize: { sw: "Faili ni kubwa mno. Kikomo ni MB 10.", en: "The file is too large. The limit is 10 MB." },
   attachCount: { sw: "Unaweza kuweka faili 3 tu.", en: "You can add up to 3 files." },
   attachFailed: { sw: "Ombi limetumwa, lakini faili hizi hazikupakiwa: {names}", en: "The request was sent, but these files were not uploaded: {names}" },
   send: { sw: "Tuma ombi", en: "Send request" },
   sent: { sw: "Ombi limetumwa", en: "Request sent" },
-  matched: { sw: "Wabunifu {n} wanaolingana wamejulishwa.", en: "{n} matching designers can see it." },
-  direct: { sw: "Ombi hili litaenda kwa mbunifu uliyemchagua tu.", en: "Only the designer you chose will see this request." },
+  matched: { sw: "Wauzaji {n} wenye ramani zinazolingana wamejulishwa. Wauzaji wote wenye ramani hewani wanaweza kuliona.", en: "{n} sellers with matching plans were notified. Every seller with a live plan can see it." },
+  direct: { sw: "Ombi hili litaenda kwa muuzaji uliyemchagua tu.", en: "Only the seller you chose will see this request." },
   see: { sw: "Angalia maombi yangu", en: "See my requests" },
   plotError: { sw: "Weka vipimo vya kiwanja au eneo lote.", en: "Enter the plot size or total area." },
   regionError: { sw: "Chagua mkoa.", en: "Choose a region." },

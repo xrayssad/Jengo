@@ -6,7 +6,7 @@ test.describe("Ramani switched off", () => {
   test.skip(PLANS_ON, "only for a build with Ramani off");
   test.beforeEach(async ({ page }) => signIn(page));
 
-  for (const route of ["/plans", "/plans/new", "/plans/mine", "/designers", "/designers/me"]) {
+  for (const route of ["/plans", "/plans/new", "/plans/mine", "/plans/requests", "/designers", "/designers/me"]) {
     test(`${route} redirects Home`, async ({ page }) => {
       await page.goto(route);
       await expect(page).toHaveURL(/\/home$/);

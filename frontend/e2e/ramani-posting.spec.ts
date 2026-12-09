@@ -52,7 +52,8 @@ test.describe("Ramani posting without a designer profile", () => {
     await next(page);
     await page.getByRole("button", { name: /^(Publish|Chapisha)$/ }).click();
     await expect(page.getByText(/Plan published|Ramani imechapishwa/)).toBeVisible();
-    await expect(page.getByRole("link", { name: /Advertise as a designer|Jitangaze kama mbunifu/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Advertise as a designer|Jitangaze kama mbunifu/ })).toHaveCount(0);
+    await expect(page.locator("a[href='/designers/me']")).toHaveCount(0);
     await page.getByRole("button", { name: /^(View plan|Angalia ramani)$/ }).click();
     await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
     await expect(page.locator(".seller-card")).toContainText("Neema Mteja");

@@ -389,12 +389,17 @@ def inquire(plan_id: str, request: Request, payload: dict = Body(...), user=Depe
 # ---------------------------------------------------------------- seller
 
 
-def _require_profile(user) -> dict:
-    """Designer-only actions (quoting on custom requests). Posting plans does not need a profile."""
-    profile = _designer(user.id)
-    if not profile:
-        raise HTTPException(status_code=400, detail="Create your designer profile first")
-    return profile
+NEED_PUBLISHED_PLAN = "need_published_plan: publish a plan to see custom requests and send quotes"
+
+
+def _has_published_plan(user_id: str) -> bool:
+    return bool(store().select("plans", {"seller_id": user_id, "status": "published"}, limit=1))
+
+
+def _require_seller(user) -> None:
+    """Custom requests are for anyone with at least one published plan. No designer profile needed."""
+    if not _has_published_plan(user.id):
+        raise HTTPException(status_code=403, detail=NEED_PUBLISHED_PLAN)
 
 
 def _account_seller(user_id: str) -> dict:
@@ -964,17 +969,22 @@ def _public_attachment(row: dict) -> dict:
     }
 
 
-def _can_see_request(user, row: dict) -> bool:
-    """Requester, the invited designer, designers who match or quoted, and admins."""
+def _can_open_attachments(user, row: dict) -> bool:
+    """Requester, admins, the invited seller and the seller whose quote was accepted.
+    Sellers who only see the brief cannot list or open the files."""
     uid = str(user.id)
-    if str(row.get("buyer_id")) == uid or store().is_admin(uid):
+    if str(row.get("buyer_id")) == uid:
         return True
-    if str(row.get("designer_id") or "") == uid:
-        return True
-    if store().select("plan_quotes", {"request_id": str(row.get("id")), "designer_id": uid}, limit=1):
-        return True
-    profile = _designer(uid)
-    return bool(profile and row.get("status") == "open" and R.designer_matches_request({**profile, "user_id": uid}, row))
+    quotes = store().select("plan_quotes", {"request_id": str(row.get("id")), "designer_id": uid}, limit=5)
+    return R.can_open_attachments(uid, row, quotes, admin=store().is_admin(uid))
+
+
+def _brief(row: dict, user, *, mine: dict | None = None) -> dict:
+    """What a seller sees: the brief, and the attachments only when allowed."""
+    allowed = _can_open_attachments(user, row)
+    item = _public_request(row, mine=mine, attachments=None if allowed else [])
+    item["attachments_hidden"] = 0 if allowed else len(_attachments_for([str(row.get("id"))]).get(str(row.get("id")), []))
+    return item
 
 
 def request_status(row: dict) -> str:
@@ -1024,9 +1034,9 @@ def _quotes_for(request_id: str, *, reveal: bool) -> list[dict]:
             "designer": designer,
         }
         if reveal and r.get("status") == "accepted":
-            profile = _designer(str(r.get("designer_id"))) or {}
-            item["phone"] = profile.get("phone") or ""
-            item["whatsapp"] = profile.get("whatsapp") or ""
+            contact = _account_seller(str(r.get("designer_id")))
+            item["phone"] = contact.get("phone") or ""
+            item["whatsapp"] = contact.get("whatsapp") or ""
         out.append(item)
     return out
 
@@ -1039,12 +1049,25 @@ def create_request(request: Request, payload: dict = Body(...), user=Depends(cur
     except R.Invalid as exc:
         _bad(exc)
     if clean["designer_id"]:
-        if clean["designer_id"] == user.id or not _designer(clean["designer_id"]):
+        invited = clean["designer_id"]
+        if invited == user.id or not (_has_published_plan(invited) or _designer(invited)):
             raise HTTPException(status_code=400, detail="Choose another designer")
     saved = store().insert("plan_requests", {**clean, "buyer_id": user.id, "status": "open"})
-    matched = [p for p in store().select("designer_profiles", limit=1000) if str(p.get("id")) != user.id and R.designer_matches_request({**p, "user_id": p.get("id")}, saved)]
-    notify([str(p.get("id")) for p in matched][:200], {"type": "plan_request", "request_id": str(saved.get("id")), "event": "new"})
-    return {**_public_request(saved, quotes=[]), "matched": len(matched)}
+    matched = _matching_sellers(saved)
+    notify(matched[: C.REQUEST_NOTIFY_MAX], {"type": "plan_request", "request_id": str(saved.get("id")), "event": "new"})
+    return {**_public_request(saved, quotes=[]), "matched": min(len(matched), C.REQUEST_NOTIFY_MAX)}
+
+
+def _matching_sellers(row: dict) -> list[str]:
+    """Sellers to notify about a new request, from published plan data only (no profiles)."""
+    if row.get("designer_id"):
+        return [str(row["designer_id"])] if R.seller_can_quote(str(row["designer_id"]), row) else []
+    if not R.request_styles(row):
+        return []
+    by_seller: dict[str, list[dict]] = {}
+    for plan in store().select("plans", {"status": "published"}, order="published_at", desc=True, limit=2000):
+        by_seller.setdefault(str(plan.get("seller_id")), []).append(plan)
+    return [uid for uid, plans in by_seller.items() if R.seller_matches_request(uid, plans, row)]
 
 
 @router.post("/plan-requests/{request_id}/attachments")
@@ -1081,7 +1104,7 @@ def attachment_link(request_id: str, attachment_id: str, request: Request, user=
     row = store().get("plan_requests", request_id)
     found = store().select("plan_request_files", {"id": attachment_id, "request_id": request_id}, limit=1)
     # Same answer whether the request exists or the person may not see it.
-    if not row or not found or not _can_see_request(user, row):
+    if not row or not found or not _can_open_attachments(user, row):
         raise HTTPException(status_code=404, detail="Attachment not found")
     _require_clean(found[0])
     gate("file_link", request, user)
@@ -1110,15 +1133,19 @@ def my_requests(user=Depends(current_user)):
 
 @router.get("/plan-requests/inbox")
 def request_inbox(user=Depends(current_user)):
-    profile = _require_profile(user)
+    _require_seller(user)
     rows = store().select("plan_requests", {"status": "open"}, order="created_at", desc=True, limit=300)
     mine = {str(q.get("request_id")): q for q in store().select("plan_quotes", {"designer_id": user.id}, limit=500)}
-    visible = [r for r in rows if request_status(r) == "open" and str(r.get("buyer_id")) != user.id and R.designer_matches_request({**profile, "user_id": user.id}, r)]
+    visible = [r for r in rows if request_status(r) == "open" and R.seller_can_quote(user.id, r)]
     attached = _attachments_for([str(r.get("id")) for r in visible])
     out = []
     for r in visible:
-        quote = mine.get(str(r.get("id")))
-        out.append(_public_request(r, attachments=attached.get(str(r.get("id")), []), mine={"id": quote.get("id"), "price": quote.get("price"), "days": quote.get("days"), "status": quote.get("status")} if quote else None))
+        rid = str(r.get("id"))
+        quote = mine.get(rid)
+        allowed = R.can_open_attachments(user.id, r, [quote] if quote else [])
+        item = _public_request(r, attachments=attached.get(rid, []) if allowed else [], mine={"id": quote.get("id"), "price": quote.get("price"), "days": quote.get("days"), "status": quote.get("status")} if quote else None)
+        item["attachments_hidden"] = 0 if allowed else len(attached.get(rid, []))
+        out.append(item)
     return {"items": out}
 
 
@@ -1129,24 +1156,23 @@ def get_request(request_id: str, user=Depends(current_user)):
         raise HTTPException(status_code=404, detail="Request not found")
     if str(row.get("buyer_id")) == user.id:
         return _public_request(row, quotes=_quotes_for(request_id, reveal=True))
-    profile = _designer(user.id)
-    if profile and R.designer_matches_request({**profile, "user_id": user.id}, row):
-        quote = store().select("plan_quotes", {"request_id": request_id, "designer_id": user.id}, limit=1)
-        return _public_request(row, mine=quote[0] if quote else None)
     if store().is_admin(user.id):
         return _public_request(row, quotes=_quotes_for(request_id, reveal=False))
+    quote = store().select("plan_quotes", {"request_id": request_id, "designer_id": user.id}, limit=1)
+    if quote or (request_status(row) == "open" and R.seller_can_quote(user.id, row) and _has_published_plan(user.id)):
+        return _brief(row, user, mine=quote[0] if quote else None)
     raise HTTPException(status_code=404, detail="Request not found")
 
 
 @router.post("/plan-requests/{request_id}/quotes")
 def send_quote(request_id: str, request: Request, payload: dict = Body(...), user=Depends(current_user)):
-    profile = _require_profile(user)
+    _require_seller(user)
     row = store().get("plan_requests", request_id)
     if not row or request_status(row) != "open":
         raise HTTPException(status_code=404, detail="Request not found")
     if str(row.get("buyer_id")) == user.id:
         raise HTTPException(status_code=400, detail="You cannot quote on your own request")
-    if not R.designer_matches_request({**profile, "user_id": user.id}, row):
+    if not R.seller_can_quote(user.id, row):
         raise HTTPException(status_code=403, detail="This request is not for you")
     gate("quote", request, user)
     try:
@@ -1171,7 +1197,9 @@ def _record_response(designer_id: str, asked_at: str) -> None:
     except ValueError:
         return
     minutes = max(0.0, (datetime.now(timezone.utc) - asked).total_seconds() / 60)
-    profile = _designer(designer_id) or {}
+    profile = _designer(designer_id)
+    if not profile:  # response time is a designer-profile badge; sellers without one skip it
+        return
     previous = profile.get("response_minutes")
     samples = int(profile.get("response_samples") or 0)
     value = minutes if previous is None else (float(previous) * samples + minutes) / (samples + 1)

@@ -9,7 +9,7 @@ import { ListingFeedSkeleton } from "@/components/Skeletons";
 import PlanCard from "@/components/plans/PlanCard";
 import PlanFiltersSheet from "@/components/plans/PlanFiltersSheet";
 import { usePlansCopy } from "@/components/plans/usePlansCopy";
-import { fetchPlans, type Plan } from "@/lib/plans/api";
+import { fetchDesigners, fetchPlans, type Plan } from "@/lib/plans/api";
 import { activeCount, fromQuery, SORTS, toQuery, type PlanFilters } from "@/lib/plans/filters";
 import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import { afterSheet } from "@/lib/plans/afterSheet";
@@ -41,6 +41,19 @@ export default function PlansClient() {
   const [sheet, setSheet] = useState(false);
   const [text, setText] = useState(filters.q);
   const typing = useRef<number | null>(null);
+  // The designer directory link shows only when the directory has someone in it.
+  const [hasDesigners, setHasDesigners] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    fetchDesigners()
+      .then((res) => {
+        if (!stop) setHasDesigners(Boolean(res.items?.length));
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, []);
 
   useEffect(() => {
     let stop = false;
@@ -117,15 +130,17 @@ export default function PlansClient() {
           </div>
         </div>
 
-        <nav className="plan-shortcuts" aria-label={c(UI.tileLong)}>
+        <nav className={hasDesigners ? "plan-shortcuts" : "plan-shortcuts is-two"} aria-label={c(UI.tileLong)}>
           <Link href="/plans/request" className="plan-shortcut">
             <PencilRuler size={18} aria-hidden />
             <span>{c(UI.request)}</span>
           </Link>
-          <Link href="/designers" className="plan-shortcut">
-            <Users size={18} aria-hidden />
-            <span>{c(UI.designers)}</span>
-          </Link>
+          {hasDesigners ? (
+            <Link href="/designers" className="plan-shortcut">
+              <Users size={18} aria-hidden />
+              <span>{c(UI.designers)}</span>
+            </Link>
+          ) : null}
           <Link href="/plans/mine" className="plan-shortcut">
             <FileText size={18} aria-hidden />
             <span>{c(UI.sell)}</span>

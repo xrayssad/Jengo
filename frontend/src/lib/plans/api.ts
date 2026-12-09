@@ -169,6 +169,8 @@ export type PlanRequest = {
   style_notes: string;
   timeline: string;
   attachments: PlanAttachment[];
+  /** Files a seller cannot open yet: they open once the buyer invites the seller or accepts the quote. */
+  attachments_hidden?: number;
   designer_id: string;
   status: "open" | "closed" | "awarded" | "completed" | "expired";
   created_at: string;

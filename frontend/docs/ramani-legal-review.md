@@ -119,7 +119,7 @@ Nothing is sold through the app yet: Phase B (payments and licence certificates)
 - A surveyor's name and registration are optional fields.
 - The app records these as the seller states them. It does not check them against the AQRB or ERB registers.
 
-**Who can sell.** Anyone signed in can post a plan; a designer profile is optional. Seller types: registered architect, design firm, draftsman, engineer, quantity surveyor, plan owner.
+**Who can sell.** Anyone signed in can post a plan. The app no longer invites anyone to create a designer profile; existing profiles stay. Custom requests are open to anyone with at least one published plan. Seller types: registered architect, design firm, draftsman, engineer, quantity surveyor, plan owner.
 
 **Readiness rules (conservative default, pending this review).** One config, `PLAN_READINESS_RULES`:
 - Concept plans: no registration. Labelled "Ramani ya wazo, haijasainiwa kwa kibali".
@@ -187,7 +187,7 @@ Questions: is a declared, unverified registration enough for developed designs? 
 ### G. Personal data in requests and uploads
 24. Under the Personal Data Protection Act 2022, what notice and consent are needed when:
    - a buyer shares plot size, region, budget and photos or sketches of their plot;
-   - designers who match the request can see them?
+   - sellers can see the brief? Any seller with at least one published plan sees the brief (region, plot size, bedrooms, floors, budget, style notes, timeline). Plot photos and sketches open only for the requester, admins, a seller the requester invited, and the seller whose quote the requester accepted.
 25. Plot photos may show the location of a home. The app removes GPS data from photos, but a photo can still show the place. What extra notice or limits are needed?
 26. Registration documents are stored privately and opened only by admins through short-lived, logged links. Is a retention period required, and how long should it be?
 27. May files be sent to a third-party malware scanner, possibly outside Tanzania, for checking? What contract or notice is needed?

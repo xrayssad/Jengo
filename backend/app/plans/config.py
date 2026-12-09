@@ -195,6 +195,8 @@ LICENCE_TERMS_VERSION = "2026-12-v1"
 REVIEW_CATEGORIES = ("accuracy", "quality", "communication", "speed")
 MAX_REVIEW_CHARS = 1500
 REQUEST_OPEN_DAYS = 30
+# Most sellers told about one new custom request (spam limit).
+REQUEST_NOTIFY_MAX = 200
 MAX_COMPARE = 3
 
 # Package formats -> file extensions that belong to them. Archives go with every package.

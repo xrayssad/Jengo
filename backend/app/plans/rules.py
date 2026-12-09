@@ -707,6 +707,62 @@ def clean_quote(raw: dict | None) -> dict:
     return {"price": price, "days": days, "message": message}
 
 
+# Words a buyer may write in style_notes for each plan style (SW and EN, lower case).
+STYLE_WORDS: dict[str, tuple[str, ...]] = {
+    "modern": ("modern", "kisasa", "contemporary"),
+    "flat_roof": ("flat roof", "flat-roof", "paa bapa", "bapa"),
+    "gable": ("gable", "pembe"),
+    "maisonette": ("maisonette", "maisonnette"),
+    "bungalow": ("bungalow", "bangalow"),
+    "storey": ("storey", "story", "ghorofa", "gorofa", "double storey"),
+    "commercial": ("commercial", "biashara", "frem", "fremu", "shop"),
+}
+
+
+def request_styles(request: dict) -> set[str]:
+    """Plan styles named in a request's style notes."""
+    notes = f" {str(request.get('style_notes') or '').lower()} "
+    found: set[str] = set()
+    for style, words in STYLE_WORDS.items():
+        if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", notes) for w in words):
+            found.add(style)
+    return found
+
+
+def seller_can_quote(seller_id: str, request: dict) -> bool:
+    """Any seller with a published plan may see and quote an open request, unless the
+    buyer invited one seller only (designer_id), or it is the seller's own request."""
+    if str(request.get("buyer_id") or "") == seller_id:
+        return False
+    invited = str(request.get("designer_id") or "")
+    return not invited or invited == seller_id
+
+
+def seller_matches_request(seller_id: str, plans: list[dict], request: dict) -> bool:
+    """Who gets a new-request notification. Uses plan data only: a published plan whose
+    style the buyer named. Plans carry no region, so region cannot match from plan data."""
+    if not seller_can_quote(seller_id, request):
+        return False
+    if request.get("designer_id"):
+        return True
+    wanted = request_styles(request)
+    return bool(wanted) and any(p.get("status") == "published" and p.get("style") in wanted for p in plans)
+
+
+def can_open_attachments(user_id: str, request: dict, quotes: list[dict], *, admin: bool = False) -> bool:
+    """Request attachments: the requester, admins, the invited seller and the seller whose
+    quote the requester accepted. Other sellers see the brief only."""
+    if admin or str(request.get("buyer_id") or "") == user_id:
+        return True
+    if request.get("designer_id") and str(request.get("designer_id")) == user_id:
+        return True
+    accepted = str(request.get("accepted_quote_id") or "")
+    return any(
+        str(q.get("designer_id") or "") == user_id and (q.get("status") == "accepted" or (accepted and str(q.get("id")) == accepted))
+        for q in quotes
+    )
+
+
 def designer_matches_request(profile: dict, request: dict) -> bool:
     if request.get("designer_id"):
         return profile.get("user_id") == request["designer_id"]

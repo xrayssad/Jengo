@@ -13,14 +13,12 @@ import { deletePlan, fetchDashboard, fetchMyDesigner, fetchMyPlans, publishPlan,
 import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
 import { goBack } from "@/lib/navigation";
-import { POST_ENTRY } from "@/lib/plans/copy";
 
 const T = {
   title: { sw: "Ramani zangu", en: "My plans" },
-  note: { sw: "Dashibodi ya mbunifu", en: "Designer dashboard" },
+  note: { sw: "Dashibodi ya muuzaji", en: "Seller dashboard" },
   add: { sw: "Weka ramani mpya", en: "Add a plan" },
   profile: { sw: "Wasifu wangu", en: "My profile" },
-  noProfile: { sw: "Tengeneza wasifu wa mbunifu ili uanze kuuza.", en: "Create a designer profile to start selling." },
   plans: { sw: "Ramani", en: "Plans" },
   views: { sw: "Wameona", en: "Views" },
   saves: { sw: "Wamehifadhi", en: "Saves" },
@@ -79,7 +77,7 @@ export default function MyPlansPage() {
         <div className="canvas-read px-4 pt-2 space-y-3">
           <div className="flex gap-2">
             <Link href="/plans/new" className="btn-primary flex-1 inline-flex items-center justify-center gap-2 py-3 text-sm"><Plus size={16} aria-hidden />{c(T.add)}</Link>
-            <Link href="/designers/me" className="btn-secondary inline-flex flex-none items-center justify-center whitespace-nowrap px-4 py-3 text-sm">{me?.profile ? c(T.profile) : c(POST_ENTRY.promote)}</Link>
+            {me?.profile ? <Link href="/designers/me" className="btn-secondary inline-flex flex-none items-center justify-center whitespace-nowrap px-4 py-3 text-sm">{c(T.profile)}</Link> : null}
           </div>
 
           {totals ? (

@@ -506,28 +506,78 @@ class VerificationTests(Base):
 
 
 class RequestTests(Base):
+    """Custom requests: any seller with a published plan, no designer profile needed."""
+
+    def sellers(self):
+        self.published("designer", style="bungalow")
+        self.published("far", style="maisonette")
+        self.db.people["designer"] = {"full_name": "Baraka Mjenzi", "phone": "+255700000001"}
+
     def test_request_quote_accept_flow(self):
-        self.profile("designer")
-        self.client.put("/designers/me", json={**PROFILE, "regions": ["Arusha"], "display_name": "Far Away"}, headers=auth("far"))
-        brief = {"region": "Dar es Salaam", "plot_w": 15, "plot_d": 20, "bedrooms": 3, "floors": 1, "budget_low": 300000, "budget_high": 800000}
-        res = self.client.post("/plan-requests", json=brief, headers=auth("buyer"))
+        self.sellers()
+        sent: list = []
+        original = api.notify
+        api.notify = lambda users, payload: sent.append((list(users), payload))
+        try:
+            brief = {"region": "Dar es Salaam", "plot_w": 15, "plot_d": 20, "bedrooms": 3, "floors": 1, "budget_low": 300000, "budget_high": 800000, "style_notes": "Bungalow yenye bustani"}
+            res = self.client.post("/plan-requests", json=brief, headers=auth("buyer"))
+        finally:
+            api.notify = original
         self.assertEqual(res.status_code, 200, res.text)
         req = res.json()
+        # Matched on published plan data (style), not on profiles.
         self.assertEqual(req["matched"], 1)
+        self.assertEqual(sent[0][0], ["designer"])
+        self.assertIsNone(self.db.get("designer_profiles", "designer"))
+        # Every seller with a published plan sees the brief; others are told to publish first.
         self.assertEqual(len(self.client.get("/plan-requests/inbox", headers=auth("designer")).json()["items"]), 1)
-        self.assertEqual(self.client.get("/plan-requests/inbox", headers=auth("far")).json()["items"], [])
-        self.assertEqual(self.client.post(f"/plan-requests/{req['id']}/quotes", json={"price": 500000, "days": 14, "message": "Naweza"}, headers=auth("far")).status_code, 403)
-        self.assertEqual(self.client.get(f"/plan-requests/{req['id']}", headers=auth("far")).status_code, 404)
+        self.assertEqual(len(self.client.get("/plan-requests/inbox", headers=auth("far")).json()["items"]), 1)
+        nobody = self.client.get("/plan-requests/inbox", headers=auth("nobody"))
+        self.assertEqual(nobody.status_code, 403)
+        self.assertIn("need_published_plan", nobody.text)
+        self.assertEqual(self.client.post(f"/plan-requests/{req['id']}/quotes", json={"price": 500000, "days": 14, "message": "Naweza"}, headers=auth("nobody")).status_code, 403)
+        self.assertEqual(self.client.get(f"/plan-requests/{req['id']}", headers=auth("nobody")).status_code, 404)
+        self.assertEqual(self.client.get(f"/plan-requests/{req['id']}", headers=auth("far")).status_code, 200)
         quote = self.client.post(f"/plan-requests/{req['id']}/quotes", json={"price": 500000, "days": 14, "message": "Naweza kuanza wiki hii"}, headers=auth("designer"))
         self.assertEqual(quote.status_code, 200, quote.text)
         mine = self.client.get("/plan-requests/mine", headers=auth("buyer")).json()["items"][0]
         self.assertEqual(len(mine["quotes"]), 1)
+        card = mine["quotes"][0]["designer"]
+        self.assertEqual(card["name"], "Baraka Mjenzi")
+        self.assertFalse(card["has_profile"])
         self.assertNotIn("phone", mine["quotes"][0])
         self.assertEqual(self.client.post(f"/plan-requests/{req['id']}/quotes/{mine['quotes'][0]['id']}/accept", headers=auth("designer")).status_code, 404)
         done = self.client.post(f"/plan-requests/{req['id']}/quotes/{mine['quotes'][0]['id']}/accept", headers=auth("buyer")).json()
         self.assertEqual(done["status"], "awarded")
         self.assertEqual(done["quotes"][0]["phone"], "+255700000001")
-        self.assertIsNotNone(self.db.get("designer_profiles", "designer")["response_minutes"])
+
+    def test_a_paused_plan_does_not_count(self):
+        plan = self.published("designer")
+        self.assertEqual(self.client.post(f"/plans/{plan['id']}/status", json={"status": "paused"}, headers=auth("designer")).status_code, 200)
+        self.assertEqual(self.client.get("/plan-requests/inbox", headers=auth("designer")).status_code, 403)
+
+    def test_invited_request_goes_to_one_seller_only(self):
+        self.sellers()
+        direct = self.client.post("/plan-requests", json={"region": "Arusha", "plot_area": 400, "bedrooms": 2, "designer_id": "designer"}, headers=auth("buyer"))
+        self.assertEqual(direct.status_code, 200, direct.text)
+        rid = direct.json()["id"]
+        self.assertEqual(direct.json()["matched"], 1)
+        self.assertEqual([r["id"] for r in self.client.get("/plan-requests/inbox", headers=auth("designer")).json()["items"]], [rid])
+        self.assertEqual(self.client.get("/plan-requests/inbox", headers=auth("far")).json()["items"], [])
+        self.assertEqual(self.client.post(f"/plan-requests/{rid}/quotes", json={"price": 1, "days": 1, "message": "Naweza"}, headers=auth("far")).status_code, 403)
+        # A seller with neither a plan nor a profile cannot be invited.
+        self.assertEqual(self.client.post("/plan-requests", json={"region": "Arusha", "plot_area": 400, "bedrooms": 2, "designer_id": "nobody"}, headers=auth("buyer")).status_code, 400)
+
+    def test_no_style_named_means_no_notification(self):
+        self.sellers()
+        res = self.client.post("/plan-requests", json={"region": "Arusha", "plot_area": 400, "bedrooms": 2}, headers=auth("buyer"))
+        self.assertEqual(res.json()["matched"], 0)
+
+    def test_style_words(self):
+        self.assertEqual(R.request_styles({"style_notes": "Nataka ghorofa ya kisasa"}), {"storey", "modern"})
+        self.assertEqual(R.request_styles({"style_notes": "Paa bapa, flat roof"}), {"flat_roof"})
+        self.assertEqual(R.request_styles({"style_notes": "Nyumba nzuri"}), set())
+        self.assertEqual(R.request_styles({"style_notes": "bungalows"}), set())
 
     def test_request_validation(self):
         with self.assertRaises(R.Invalid):
@@ -598,11 +648,18 @@ BRIEF = {"region": "Dar es Salaam", "plot_w": 15, "plot_d": 20, "bedrooms": 3, "
 class AttachmentTests(Base):
     def setUp(self):
         super().setUp()
-        self.profile("designer")
-        self.client.put("/designers/me", json={**PROFILE, "regions": ["Arusha"], "display_name": "Far Away"}, headers=auth("far"))
-        res = self.client.post("/plan-requests", json=BRIEF, headers=auth("buyer"))
+        # "designer" and "far" both have a published plan and so see the brief; neither has a profile.
+        self.published("designer")
+        self.published("far")
+        res = self.client.post("/plan-requests", json={**BRIEF, "style_notes": "bungalow"}, headers=auth("buyer"))
         self.assertEqual(res.status_code, 200, res.text)
         self.req = res.json()["id"]
+
+    def accept(self, uid):
+        q = self.client.post(f"/plan-requests/{self.req}/quotes", json={"price": 500000, "days": 14, "message": "Naweza kuanza"}, headers=auth(uid))
+        self.assertEqual(q.status_code, 200, q.text)
+        res = self.client.post(f"/plan-requests/{self.req}/quotes/{q.json()['id']}/accept", headers=auth("buyer"))
+        self.assertEqual(res.status_code, 200, res.text)
 
     def attach(self, name="kiwanja.jpg", data=None, mime="image/jpeg", uid="buyer"):
         return self.client.post(f"/plan-requests/{self.req}/attachments", files={"file": (name, data if data is not None else gps_jpeg(), mime)}, headers=auth(uid))
@@ -618,8 +675,9 @@ class AttachmentTests(Base):
         self.assertNotIn("url", body)
         self.assertNotIn("path", body)
         self.assertEqual(body["name"], "Kiwanja_changu_GPS.jpg")
-        self.assertEqual({bucket for bucket, _ in self.blobs.objects}, {C.PRIVATE_BUCKET})
-        (key, (data, mime)), = self.blobs.objects.items()
+        # The sellers' plan covers are public; the request file is the only private object.
+        private = {k: v for k, v in self.blobs.objects.items() if k[0] == C.PRIVATE_BUCKET}
+        (key, (data, mime)), = private.items()
         self.assertTrue(key[1].startswith(f"requests/{self.req}/"))
         stored = Image.open(io.BytesIO(data))
         self.assertEqual(len(stored.getexif()), 0)
@@ -641,24 +699,49 @@ class AttachmentTests(Base):
     def test_who_may_open_an_attachment(self):
         aid = self.attach().json()["id"]
         self.db.admins.add("boss")
-        for uid in ("buyer", "designer", "boss"):
+        for uid in ("buyer", "boss"):
             res = self.link(aid, uid)
             self.assertEqual(res.status_code, 200, uid)
             self.assertIsNotNone(self.blobs.open_signed(res.json()["url"]), uid)
-        for uid in ("far", "stranger"):
+        # A matching seller who was not invited sees the brief but not the files.
+        for uid in ("designer", "far", "stranger"):
             self.assertEqual(self.link(aid, uid).status_code, 404, uid)
+        brief = self.client.get(f"/plan-requests/{self.req}", headers=auth("designer")).json()
+        self.assertEqual(brief["attachments"], [])
+        self.assertEqual(brief["attachments_hidden"], 1)
+        self.assertEqual(brief["region"], "Dar es Salaam")
+        inbox = self.client.get("/plan-requests/inbox", headers=auth("designer")).json()["items"][0]
+        self.assertEqual(inbox["attachments"], [])
+        self.assertEqual(inbox["attachments_hidden"], 1)
+        self.assertNotIn(aid, str(inbox))
+        # Sending a quote alone does not open the files.
+        self.client.post(f"/plan-requests/{self.req}/quotes", json={"price": 400000, "days": 10, "message": "Naweza pia"}, headers=auth("far"))
+        self.assertEqual(self.link(aid, "far").status_code, 404)
+        # The seller whose quote the requester accepts may open them.
+        self.accept("designer")
+        self.assertEqual(self.link(aid, "designer").status_code, 200)
+        self.assertEqual(self.link(aid, "far").status_code, 404)
         self.assertEqual(self.client.post(f"/plan-requests/{self.req}/attachments/{aid}/link").status_code, 401)
         self.assertEqual(self.client.delete(f"/plan-requests/{self.req}/attachments/{aid}", headers=auth("designer")).status_code, 404)
         audit = [a for a in self.db.tables.get("plan_audit", []) if a["action"] == "request_attachment_link"]
         self.assertEqual(len(audit), 3)
 
     def test_invited_designer_and_quoting_designer_keep_access(self):
-        self.client.put("/designers/me", json={**PROFILE, "regions": ["Mwanza"], "display_name": "Invited"}, headers=auth("invited"))
+        self.published("invited")
         direct = self.client.post("/plan-requests", json={**BRIEF, "region": "Arusha", "designer_id": "invited"}, headers=auth("buyer")).json()["id"]
         res = self.client.post(f"/plan-requests/{direct}/attachments", files={"file": ("a.jpg", gps_jpeg(), "image/jpeg")}, headers=auth("buyer"))
         aid = res.json()["id"]
         self.assertEqual(self.client.post(f"/plan-requests/{direct}/attachments/{aid}/link", headers=auth("invited")).status_code, 200)
+        self.assertEqual(self.client.get(f"/plan-requests/{direct}", headers=auth("invited")).json()["attachments"][0]["id"], aid)
         self.assertEqual(self.client.post(f"/plan-requests/{direct}/attachments/{aid}/link", headers=auth("designer")).status_code, 404)
+
+    def test_access_rule(self):
+        req = {"buyer_id": "b", "designer_id": "", "accepted_quote_id": "q1"}
+        self.assertTrue(R.can_open_attachments("b", req, []))
+        self.assertTrue(R.can_open_attachments("x", req, [], admin=True))
+        self.assertFalse(R.can_open_attachments("s", req, [{"id": "q2", "designer_id": "s", "status": "sent"}]))
+        self.assertTrue(R.can_open_attachments("s", req, [{"id": "q1", "designer_id": "s", "status": "sent"}]))
+        self.assertTrue(R.can_open_attachments("s", {**req, "designer_id": "s"}, []))
 
     def test_signed_link_expires_and_cannot_be_forged(self):
         aid = self.attach().json()["id"]
@@ -677,11 +760,13 @@ class AttachmentTests(Base):
         self.assertEqual(res.status_code, 200, res.text)
         self.assertEqual(res.json()["scan_status"], "pending")
         self.assertEqual(self.link(res.json()["id"], "buyer").status_code, 409)
+        self.assertEqual(self.link(res.json()["id"], "designer").status_code, 404)
+        photo = self.attach()
+        self.assertEqual(photo.json()["scan_status"], "clean")
+        self.accept("designer")
         self.assertEqual(self.link(res.json()["id"], "designer").status_code, 409)
         listed = self.client.get(f"/plan-requests/{self.req}", headers=auth("designer")).json()["attachments"]
         self.assertEqual(listed[0]["scan_status"], "pending")
-        photo = self.attach()
-        self.assertEqual(photo.json()["scan_status"], "clean")
 
 
 class ScanTests(Base):
