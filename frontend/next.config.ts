@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { SHOW_LANDING_PAGE } from "./src/lib/productFlags";
+import { PLANS_ENABLED, SHOW_LANDING_PAGE } from "./src/lib/productFlags";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
       { source: "/viwanja", destination: "/home?category=plots", permanent: false },
       { source: "/plots", destination: "/home?category=plots", permanent: false },
     ];
+    if (!PLANS_ENABLED) {
+      for (const source of ["/plans", "/plans/:path*", "/designers", "/designers/:path*", "/admin/plans"]) {
+        rules.push({ source, destination: "/home", permanent: false });
+      }
+    }
     if (!SHOW_LANDING_PAGE) {
       rules.unshift({ source: "/", destination: "/home", permanent: false });
     }

@@ -16,9 +16,11 @@ import {
   Plus,
   Shield,
   SunMoon,
+  Ruler,
 } from "lucide-react";
 import { clearAuth, getAuthUser, isSignedIn } from "@/lib/api";
 import { useI18n, type Lang } from "@/lib/i18n";
+import { PLANS_ENABLED } from "@/lib/productFlags";
 import { useTheme } from "./ThemeProvider";
 import { InstallMenuItem, useInstallPrompt } from "./InstallUI";
 import { useInboxLive } from "./MqttInbox";
@@ -192,6 +194,9 @@ export default function SideDrawer() {
           <DrawerLink href="/favorites" icon={<Bookmark size={18} />} label={t("drawer.saved")} active={here("/favorites")} onClick={leave} />
           <DrawerLink href="/messages" icon={<MessageCircle size={18} />} label={t("messages")} badge={inbox.unread} active={here("/messages")} onClick={leave} />
           <DrawerLink href="/weka-tangazo" icon={<Plus size={18} />} label={t("post")} active={here("/weka-tangazo")} onClick={leave} />
+          {PLANS_ENABLED ? (
+            <DrawerLink href="/plans" icon={<Ruler size={18} />} label={lang === "sw" ? "Ramani za nyumba" : "House plans"} active={here("/plans")} onClick={leave} />
+          ) : null}
           <DrawerLink href="/hakiki" icon={<BadgeCheck size={18} />} label={t("verify.menu")} active={here("/hakiki")} onClick={leave} />
           <DrawerLink href="/messages" icon={<Bell size={18} />} label={t("notes")} active={false} onClick={leave} />
           <div className="drawer-row">

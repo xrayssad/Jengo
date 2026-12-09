@@ -10,11 +10,13 @@ import {
   Home,
   LandPlot,
   LayoutGrid,
+  Ruler,
   Store,
   Warehouse,
   X,
 } from "lucide-react";
-import { HOME_TILES, sheetTiles, tileCopy, type HomeTile } from "@/lib/categories.config";
+import { homeTiles, sheetTiles, tileCopy, type HomeTile } from "@/lib/categories.config";
+import { PLANS_ENABLED } from "@/lib/productFlags";
 import { useI18n } from "@/lib/i18n";
 
 const ICONS = {
@@ -25,6 +27,7 @@ const ICONS = {
   land: LandPlot,
   boxes: Boxes,
   hammer: Hammer,
+  ruler: Ruler,
   all: LayoutGrid,
 };
 
@@ -103,7 +106,7 @@ export default function CategoryGrid({
           </button>
         </div>
         <div className="cat-sheet-grid">
-          {sheetTiles().map((tile) => {
+          {sheetTiles(PLANS_ENABLED).map((tile) => {
             const copy = tileCopy(tile.id, lang);
             const Icon = ICONS[tile.icon] || Home;
             const on = active === tile.id;
@@ -127,7 +130,7 @@ export default function CategoryGrid({
   return (
     <>
       <div className="cat-grid no-scrollbar rail-fade" role="list">
-        {HOME_TILES.map((tile) => (
+        {homeTiles(PLANS_ENABLED).map((tile) => (
           <TileButton key={tile.id} tile={tile} active={active === tile.id} onPick={pick} />
         ))}
       </div>

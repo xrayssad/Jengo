@@ -5,8 +5,10 @@ import { getAuthUser, formatPrice, type Listing } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { readFit } from "@/lib/pricing";
 import { pricePerAcre, pricePerM2Of, sizeLabel } from "@/lib/plots";
+import { PLANS_ENABLED } from "@/lib/productFlags";
 
 const MapPreview = dynamic(() => import("./MapPreview"), { ssr: false });
+const PlansForPlot = dynamic(() => import("./plans/PlansForPlot"), { ssr: false });
 
 const CHECKS = ["visit", "office", "surveyor", "receipts", "family", "pay", "report"] as const;
 
@@ -60,6 +62,9 @@ export function HomeSaleDetail({ item }: { item: Listing }) {
         </ul>
         <p className="fit-note">{t("plot.check.legal")}</p>
       </aside>
+      {PLANS_ENABLED && Number(fit.plot_width) > 0 && Number(fit.plot_length) > 0 ? (
+        <PlansForPlot width={Number(fit.plot_width)} depth={Number(fit.plot_length)} />
+      ) : null}
     </section>
   );
 }
@@ -134,6 +139,9 @@ export default function PlotDetail({ item }: { item: Listing }) {
         </ul>
         <p className="fit-note">{t("plot.check.legal")}</p>
       </aside>
+      {PLANS_ENABLED && Number(fit.plot_width) > 0 && Number(fit.plot_length) > 0 ? (
+        <PlansForPlot width={Number(fit.plot_width)} depth={Number(fit.plot_length)} />
+      ) : null}
     </section>
   );
 }

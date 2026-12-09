@@ -2,11 +2,14 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { formatPrice, periodLabel, type Listing } from "@/lib/api";
 import { REGIONS } from "@/lib/browse";
 import { CATEGORIES } from "@/lib/categories.config";
 import { useI18n } from "@/lib/i18n";
+import { looksLikePlanSearch } from "@/lib/plans/filters";
+import { PLANS_ENABLED } from "@/lib/productFlags";
 import {
   POPULAR_SEARCHES,
   clearRecent,
@@ -26,7 +29,8 @@ type Option =
   | { key: string; kind: "listing"; label: string; item: Listing }
   | { key: string; kind: "category"; label: string }
   | { key: string; kind: "region"; label: string; region: string }
-  | { key: string; kind: "near"; label: string };
+  | { key: string; kind: "near"; label: string }
+  | { key: string; kind: "plans"; label: string; query: string };
 
 export default function ProductSearch({
   query,
@@ -42,6 +46,7 @@ export default function ProductSearch({
   onRegion: (region: string) => void;
 }) {
   const { t, lang } = useI18n();
+  const router = useRouter();
   const listId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -126,13 +131,16 @@ export default function ProductSearch({
       ...found.map((item) => ({ key: `listing:${item.id}`, kind: "listing" as const, label: item.title, item })),
       ...cats.map((item) => ({ key: `cat:${item.id}`, kind: "category" as const, label: item.label })),
     ];
+    if (PLANS_ENABLED && looksLikePlanSearch(debounced)) {
+      rows.push({ key: "plans", kind: "plans", label: lang === "sw" ? `Ramani: “${debounced}”` : `House plans: “${debounced}”`, query: debounced });
+    }
     if (region) rows.push({ key: `region:${region}`, kind: "region", label: region, region });
     if (near) rows.push({ key: "near", kind: "near", label: t("near") });
     for (const label of completionsFor(debounced)) {
       rows.push({ key: `done:${label}`, kind: "completion", label });
     }
     return rows;
-  }, [categories, debounced, listings, recent, t]);
+  }, [categories, debounced, lang, listings, recent, t]);
 
   useEffect(() => {
     setActive(0);
@@ -140,6 +148,17 @@ export default function ProductSearch({
   }, [debounced, open]);
 
   const choose = (option: Option) => {
+    if (option.kind === "plans") {
+      const href = `/plans?q=${encodeURIComponent(option.query)}`;
+      // Leave the search overlay's history entry first, then open Ramani.
+      if (window.history.state?.jengoSearch) {
+        window.addEventListener("popstate", () => window.setTimeout(() => router.push(href), 0), { once: true });
+      } else {
+        window.setTimeout(() => router.push(href), 0);
+      }
+      close();
+      return;
+    }
     if (option.kind === "region") {
       onSearch("");
       onRegion(option.region);

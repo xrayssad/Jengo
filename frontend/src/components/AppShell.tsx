@@ -26,7 +26,7 @@ function skipUsernameGate(path: string) {
   );
 }
 
-const NAV_HIDDEN = ["/admin", "/tangazo", "/tuma-ombi", "/chat", "/weka-tangazo", "/picha", "/reels/new", "/kazi/weka"];
+const NAV_HIDDEN = ["/admin", "/tangazo", "/tuma-ombi", "/chat", "/weka-tangazo", "/picha", "/reels/new", "/kazi/weka", "/plans/", "/designers/"];
 
 function hideNav(path: string) {
   if (skipUsernameGate(path)) return true;

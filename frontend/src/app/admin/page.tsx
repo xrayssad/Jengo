@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AuthGate from "@/components/AuthGate";
+import { PLANS_ENABLED } from "@/lib/productFlags";
 import {
   catLabel,
   fetchAdminBookings,
@@ -147,6 +148,11 @@ function AdminDesk() {
             <Link href="/admin/verification" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
               Verification
             </Link>
+            {PLANS_ENABLED ? (
+              <Link href="/admin/plans" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
+                Plans
+              </Link>
+            ) : null}
             <Link href="/home" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
               Back to market
             </Link>

@@ -209,7 +209,7 @@ export type HomeTile = {
   id: string;
   action: TileAction;
   href?: string;
-  icon: "home" | "building" | "warehouse" | "store" | "land" | "boxes" | "hammer" | "all";
+  icon: "home" | "building" | "warehouse" | "store" | "land" | "boxes" | "hammer" | "ruler" | "all";
 };
 
 /** Home grid, in order. Listing categories stay in CATEGORIES; Jobs and All are navigation only. */
@@ -223,7 +223,18 @@ export const HOME_TILES: HomeTile[] = [
   { id: "all", action: "sheet", icon: "all" },
 ];
 
+/** Ramani (house plans). Shown only when NEXT_PUBLIC_PLANS_ENABLED is true. */
+export const PLANS_TILE: HomeTile = { id: "plans", action: "route", href: "/plans", icon: "ruler" };
+
+/** Home grid with the Ramani tile placed before Jobs when the flag is on. */
+export function homeTiles(plansOn: boolean): HomeTile[] {
+  if (!plansOn) return HOME_TILES;
+  const at = HOME_TILES.findIndex((tile) => tile.id === "jobs");
+  return [...HOME_TILES.slice(0, at), PLANS_TILE, ...HOME_TILES.slice(at)];
+}
+
 const EXTRA_TILE: Record<string, { en: string; sw: string; shortEn: string; shortSw: string }> = {
+  plans: { en: "House plans", sw: "Ramani za nyumba", shortEn: "Plans", shortSw: "Ramani" },
   jobs: { en: "Construction Jobs", sw: "Kazi za ujenzi", shortEn: "Jobs", shortSw: "Kazi" },
   all: { en: "All categories", sw: "Makundi yote", shortEn: "All", shortSw: "Zote" },
 };
@@ -281,12 +292,13 @@ export function tileCopy(id: string, lang: "en" | "sw"): { label: string; short:
 }
 
 /** Tiles in the All sheet: the home set, then any category added later that is not already a tile. */
-export function sheetTiles(): HomeTile[] {
-  const listed = new Set(HOME_TILES.map((tile) => tile.id));
+export function sheetTiles(plansOn = false): HomeTile[] {
+  const tiles = homeTiles(plansOn);
+  const listed = new Set(tiles.map((tile) => tile.id));
   const later: HomeTile[] = Object.values(CATEGORIES)
     .filter((item) => !listed.has(item.id))
     .map((item) => ({ id: item.id, action: "filter", icon: "home" }));
-  return [...HOME_TILES.filter((tile) => tile.action !== "sheet"), ...later];
+  return [...tiles.filter((tile) => tile.action !== "sheet"), ...later];
 }
 
 export function isFilterTile(id: string): boolean {

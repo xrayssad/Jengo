@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app import cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, social, trust
+from app.plans import api as plans_api
 from app.fit import merge_body_fit
 from app.prefs import merge_preferences, sanitize_preferences
 from app.pricing import clean_fit, is_stale
@@ -57,7 +58,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_PRIVATE_PREFIXES = ("/auth", "/inbox", "/bookings", "/admin", "/reviews", "/uploads")
+_PRIVATE_PREFIXES = ("/auth", "/inbox", "/bookings", "/admin", "/reviews", "/uploads", "/plans/mine", "/plans-dashboard", "/designers/me", "/plan-requests")
 
 
 @app.middleware("http")
@@ -1259,6 +1260,7 @@ def admin_set_user(user_id: str, body: UserStatusIn, user=Depends(current_user))
 
 app.include_router(trust.router)
 app.include_router(fit.router)
+app.include_router(plans_api.router)
 
 
 @app.api_route("/admin/{rest:path}", methods=["POST", "PUT", "PATCH", "DELETE"])
