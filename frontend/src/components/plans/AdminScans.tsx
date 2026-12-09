@@ -12,7 +12,7 @@ const T = {
   rescan: { sw: "Kagua tena", en: "Scan again" },
   clean: { sw: "Ruhusu", en: "Allow" },
   block: { sw: "Zuia", en: "Block" },
-  why: { sw: "Sababu ya uamuzi (lazima kwa Ruhusu/Zuia)", en: "Reason (required to allow or block)" },
+  why: { sw: "Sababu (lazima)", en: "Reason (required)" },
   file: { sw: "Faili ya ramani", en: "Plan file" },
   attachment: { sw: "Kiambatisho cha ombi", en: "Request attachment" },
   registration: { sw: "Cheti cha usajili", en: "Registration document" },
