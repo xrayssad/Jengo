@@ -16,8 +16,9 @@ def plans_enabled() -> bool:
     return flag("PLANS_ENABLED")
 
 
-def purchase_enabled() -> bool:
-    return plans_enabled() and flag("PLANS_PURCHASE_ENABLED")
+def payments_enabled() -> bool:
+    """In-app payments. Off: orders are paid outside Jengo and confirmed by the seller."""
+    return plans_enabled() and flag("PLANS_PAYMENTS_ENABLED")
 
 
 def duplicate_check_enabled() -> bool:
@@ -128,6 +129,11 @@ RATE_LIMITS: dict[str, tuple[int, int, int]] = {
     "view": (120, 1200, HOUR),
     "save": (60, 400, HOUR),
     "file_link": (40, 300, HOUR),
+    "order": (10, 60, HOUR),
+    "order_action": (60, 400, HOUR),
+    "dispute": (5, 30, DAY),
+    "review": (10, 60, DAY),
+    "licence_check": (60, 300, HOUR),
 }
 
 VIEW_WINDOW_MINUTES = 30
@@ -148,3 +154,41 @@ SCAN_STATUSES = {"pending", "clean", "rejected"}
 
 PUBLIC_BUCKET = "plan-previews"
 PRIVATE_BUCKET = "plan-files"
+
+
+# ---------------------------------------------------------------- orders (payment outside Jengo)
+
+ORDER_STATUSES = {
+    "requested",  # buyer picked a package; the seller has not answered
+    "awaiting_payment",  # seller accepted; the buyer pays the seller outside Jengo
+    "granted",  # seller confirmed payment; licence issued, files open
+    "completed",  # buyer confirmed they received the files
+    "declined",
+    "cancelled",
+    "expired",
+    "disputed",
+    "refunded",  # seller says they refunded outside the app; access revoked
+    "revoked",  # admin revoked access
+}
+ORDER_OPEN = {"requested", "awaiting_payment"}
+ORDER_ACCESS = {"granted", "completed"}
+ORDER_ACTIVE = ORDER_OPEN | ORDER_ACCESS | {"disputed"}
+ORDER_REQUEST_DAYS = 14
+DOWNLOADS_PER_FILE_PER_DAY = 10
+MAX_ORDER_NOTE = 600
+LICENCE_TERMS_VERSION = "2026-12-v1"
+
+REVIEW_CATEGORIES = ("accuracy", "quality", "communication", "speed")
+MAX_REVIEW_CHARS = 1500
+REQUEST_OPEN_DAYS = 30
+MAX_COMPARE = 3
+
+# Package formats -> file extensions that belong to them. Archives go with every package.
+FORMAT_EXTS = {
+    "pdf": {".pdf"},
+    "dwg": {".dwg"},
+    "dxf": {".dxf"},
+    "images": {".jpg", ".jpeg", ".png", ".webp"},
+    "model_3d": {".skp", ".rvt", ".ifc", ".obj", ".fbx", ".3ds", ".dae", ".glb", ".gltf"},
+}
+ALWAYS_DELIVER = {".zip"}

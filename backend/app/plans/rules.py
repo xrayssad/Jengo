@@ -135,7 +135,7 @@ def clean_package(raw, index: int) -> dict:
     license_type = choice(src.get("license"), C.LICENSES)
     if not name:
         raise Invalid(f"packages.{index}.name", "Name the package")
-    if price is None or price <= 0:
+    if price is None:  # 0 is a free package
         raise Invalid(f"packages.{index}.price", "Enter a price")
     if not license_type:
         raise Invalid(f"packages.{index}.license", "Choose a licence")
@@ -683,3 +683,45 @@ def designer_matches_request(profile: dict, request: dict) -> bool:
     if regions and request.get("region") not in regions:
         return False
     return not services or "custom_plans" in services or "plan_adaptation" in services
+
+
+# ---------------------------------------------------------------- orders and reviews
+
+CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def short_code(prefix: str, entropy: bytes, length: int = 8) -> str:
+    """Human code such as JL-7KQ2M9XA from random bytes (no 0/O/1/I)."""
+    n = int.from_bytes(entropy, "big")
+    out = ""
+    for _ in range(length):
+        out += CODE_ALPHABET[n % len(CODE_ALPHABET)]
+        n //= len(CODE_ALPHABET)
+    return f"{prefix}-{out}"
+
+
+def initials(name: str) -> str:
+    parts = [p for p in re.split(r"\s+", name or "") if p]
+    return " ".join(f"{p[0].upper()}." for p in parts[:3])
+
+
+def clean_review(raw: dict | None) -> dict:
+    raw = raw or {}
+    out: dict = {}
+    for key in C.REVIEW_CATEGORIES:
+        score = count(raw.get(key), 1, 5)
+        if score is None:
+            raise Invalid(key, "Give every category 1 to 5 stars")
+        out[key] = score
+    out["body"] = text(raw.get("body"), C.MAX_REVIEW_CHARS)
+    return out
+
+
+def rating_summary(rows: list[dict]) -> dict | None:
+    """Average of visible reviews: overall and per category, rounded to one decimal."""
+    seen = [r for r in rows if r.get("status", "visible") == "visible"]
+    if not seen:
+        return None
+    cats = {k: round(sum(int(r.get(k) or 0) for r in seen) / len(seen), 1) for k in C.REVIEW_CATEGORIES}
+    overall = round(sum(cats.values()) / len(cats), 1)
+    return {"average": overall, "count": len(seen), **cats}

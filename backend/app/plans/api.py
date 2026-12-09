@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 
@@ -149,6 +149,30 @@ def _packages(plan_ids: list[str]) -> dict[str, list[dict]]:
     return out
 
 
+def _ratings(column: str, ids: list[str]) -> dict[str, dict]:
+    """Aggregated visible reviews per plan or designer. Empty when the table is missing."""
+    ids = sorted({i for i in ids if i})
+    if not ids:
+        return {}
+    try:
+        rows = store().select("plan_reviews", {"status": "visible"}, within=(column, ids), limit=5000)
+    except Exception:
+        return {}
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        grouped.setdefault(str(row.get(column)), []).append(row)
+    return {key: summary for key, group in grouped.items() if (summary := R.rating_summary(group))}
+
+
+def notify(users: list[str], payload: dict) -> None:
+    try:
+        from app import mqtt_bus
+
+        mqtt_bus.notify_users([u for u in users if u], payload)
+    except Exception:
+        log.warning("plan notify failed type=%s", payload.get("type"))
+
+
 def _media(plan_id: str) -> list[dict]:
     rows = store().select("plan_media", {"plan_id": plan_id}, order="position", desc=False, limit=200)
     return [{"id": r.get("id"), "kind": r.get("kind"), "url": r.get("url"), "page": r.get("page") or 0} for r in rows]
@@ -227,7 +251,8 @@ def _decorate(rows: list[dict]) -> list[dict]:
     ids = [str(r.get("id")) for r in rows]
     packages = _packages(ids)
     sellers = _sellers([str(r.get("seller_id")) for r in rows])
-    return [public_plan(r, packages.get(str(r.get("id")), []), sellers.get(str(r.get("seller_id")))) for r in rows]
+    ratings = _ratings("plan_id", ids)
+    return [{**public_plan(r, packages.get(str(r.get("id")), []), sellers.get(str(r.get("seller_id")))), "rating": ratings.get(str(r.get("id")))} for r in rows]
 
 
 # ---------------------------------------------------------------- browse
@@ -281,6 +306,8 @@ def get_plan(plan_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Plan not found")
     seller = _sellers([str(row.get("seller_id"))]).get(str(row.get("seller_id")))
     item = public_plan(row, _packages([plan_id])[plan_id], seller, media=_media(plan_id), owner_view=owner)
+    item["rating"] = _ratings("plan_id", [plan_id]).get(plan_id)
+    item["seller_rating"] = _ratings("designer_id", [str(row.get("seller_id"))]).get(str(row.get("seller_id")))
     if user:
         item["saved"] = bool(store().select("plan_saves", {"plan_id": plan_id, "user_id": user.id}, limit=1))
     item["is_owner"] = owner
@@ -666,6 +693,27 @@ def dashboard(user=Depends(current_user)):
     titles = {str(p.get("id")): p.get("title") for p in plans}
     buyers = store().profiles([str(i.get("buyer_id")) for i in inquiries])
     profile = _designer(user.id) or {}
+    try:
+        orders = store().select("plan_orders", {"seller_id": user.id}, limit=1000)
+    except Exception:  # orders table not migrated yet
+        orders = []
+    sold = [o for o in orders if o.get("status") in C.ORDER_ACCESS]
+    plan_ratings = _ratings("plan_id", list(titles))
+    per_plan = []
+    for p in plans:
+        pid = str(p.get("id"))
+        mine = [o for o in orders if str(o.get("plan_id")) == pid]
+        per_plan.append({
+            "id": pid,
+            "title": p.get("title") or "",
+            "status": p.get("status"),
+            "views": int(p.get("views_count") or 0),
+            "saves": int(p.get("saves_count") or 0),
+            "inquiries": int(p.get("inquiries_count") or 0),
+            "orders": len(mine),
+            "sold": len([o for o in mine if o.get("status") in C.ORDER_ACCESS]),
+            "rating": plan_ratings.get(pid),
+        })
     return {
         "totals": {
             "plans": len(plans),
@@ -673,7 +721,13 @@ def dashboard(user=Depends(current_user)):
             "views": sum(int(p.get("views_count") or 0) for p in plans),
             "saves": sum(int(p.get("saves_count") or 0) for p in plans),
             "inquiries": sum(int(p.get("inquiries_count") or 0) for p in plans),
+            "orders": len(orders),
+            "open_orders": len([o for o in orders if o.get("status") in C.ORDER_OPEN]),
+            "sold": len(sold),
+            "sold_value": sum(int(o.get("price") or 0) for o in sold),
         },
+        "rating": _ratings("designer_id", [user.id]).get(user.id),
+        "per_plan": per_plan,
         "response_minutes": profile.get("response_minutes"),
         "response": R.response_badge(profile.get("response_minutes")),
         "inquiries": [
@@ -739,6 +793,9 @@ def list_designers(region: str = "", service: str = "", seller_type: str = "", v
         if needle and needle not in R._fold(f"{row.get('display_name')} {row.get('firm_name')} {row.get('bio')}"):
             continue
         out.append(public_designer(row, people.get(uid), regs.get(uid)))
+    ratings = _ratings("designer_id", [d["id"] for d in out])
+    for d in out:
+        d["rating"] = ratings.get(d["id"])
     out.sort(key=lambda d: (not d["verified"], not d["blue_tick"]))
     return {"items": out}
 
@@ -834,7 +891,9 @@ def get_designer(designer_id: str):
     person = store().profiles([designer_id]).get(designer_id)
     reg = _registrations([designer_id]).get(designer_id)
     plans = _decorate([r for r in _published() if str(r.get("seller_id")) == designer_id])
-    return public_designer(profile, person, reg, plans=plans)
+    out = public_designer(profile, person, reg, plans=plans)
+    out["rating"] = _ratings("designer_id", [designer_id]).get(designer_id)
+    return out
 
 
 # ---------------------------------------------------------------- custom requests
@@ -873,14 +932,27 @@ def _can_see_request(user, row: dict) -> bool:
     return bool(profile and row.get("status") == "open" and R.designer_matches_request({**profile, "user_id": uid}, row))
 
 
+def request_status(row: dict) -> str:
+    """Open requests older than REQUEST_OPEN_DAYS read as expired (no write needed)."""
+    status = str(row.get("status") or "open")
+    if status != "open":
+        return status
+    try:
+        made = datetime.fromisoformat(str(row.get("created_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return status
+    return "expired" if datetime.now(timezone.utc) - made > timedelta(days=C.REQUEST_OPEN_DAYS) else status
+
+
 def _public_request(row: dict, *, quotes: list[dict] | None = None, mine: dict | None = None, attachments: list[dict] | None = None) -> dict:
     item = {
         key: row.get(key)
         for key in (
             "id", "region", "plot_w", "plot_d", "plot_area", "bedrooms", "floors", "budget_low", "budget_high",
-            "style_notes", "timeline", "designer_id", "status", "created_at",
+            "style_notes", "timeline", "designer_id", "status", "created_at", "engaged_at", "completed_at",
         )
     }
+    item["status"] = request_status(row)
     item["attachments"] = [_public_attachment(a) for a in (attachments if attachments is not None else _attachments_for([str(row.get("id"))]).get(str(row.get("id")), []))]
     if quotes is not None:
         item["quotes"] = quotes
@@ -926,6 +998,7 @@ def create_request(request: Request, payload: dict = Body(...), user=Depends(cur
             raise HTTPException(status_code=400, detail="Choose another designer")
     saved = store().insert("plan_requests", {**clean, "buyer_id": user.id, "status": "open"})
     matched = [p for p in store().select("designer_profiles", limit=1000) if str(p.get("id")) != user.id and R.designer_matches_request({**p, "user_id": p.get("id")}, saved)]
+    notify([str(p.get("id")) for p in matched][:200], {"type": "plan_request", "request_id": str(saved.get("id")), "event": "new"})
     return {**_public_request(saved, quotes=[]), "matched": len(matched)}
 
 
@@ -986,7 +1059,7 @@ def request_inbox(user=Depends(current_user)):
     profile = _require_profile(user)
     rows = store().select("plan_requests", {"status": "open"}, order="created_at", desc=True, limit=300)
     mine = {str(q.get("request_id")): q for q in store().select("plan_quotes", {"designer_id": user.id}, limit=500)}
-    visible = [r for r in rows if str(r.get("buyer_id")) != user.id and R.designer_matches_request({**profile, "user_id": user.id}, r)]
+    visible = [r for r in rows if request_status(r) == "open" and str(r.get("buyer_id")) != user.id and R.designer_matches_request({**profile, "user_id": user.id}, r)]
     attached = _attachments_for([str(r.get("id")) for r in visible])
     out = []
     for r in visible:
@@ -1015,7 +1088,7 @@ def get_request(request_id: str, user=Depends(current_user)):
 def send_quote(request_id: str, request: Request, payload: dict = Body(...), user=Depends(current_user)):
     profile = _require_profile(user)
     row = store().get("plan_requests", request_id)
-    if not row or row.get("status") != "open":
+    if not row or request_status(row) != "open":
         raise HTTPException(status_code=404, detail="Request not found")
     if str(row.get("buyer_id")) == user.id:
         raise HTTPException(status_code=400, detail="You cannot quote on your own request")
@@ -1032,6 +1105,7 @@ def send_quote(request_id: str, request: Request, payload: dict = Body(...), use
     else:
         saved = store().insert("plan_quotes", {**clean, "request_id": request_id, "designer_id": user.id, "status": "sent"})
         _record_response(user.id, str(row.get("created_at") or ""))
+    notify([str(row.get("buyer_id"))], {"type": "plan_request", "request_id": request_id, "event": "quote"})
     return {"id": (saved or {}).get("id"), **clean, "status": "sent"}
 
 
@@ -1055,7 +1129,7 @@ def accept_quote(request_id: str, quote_id: str, user=Depends(current_user)):
     row = store().get("plan_requests", request_id)
     if not row or str(row.get("buyer_id")) != user.id:
         raise HTTPException(status_code=404, detail="Request not found")
-    if row.get("status") != "open":
+    if request_status(row) != "open":
         raise HTTPException(status_code=400, detail="This request is closed")
     quotes = store().select("plan_quotes", {"request_id": request_id}, limit=100)
     if not any(str(q.get("id")) == quote_id for q in quotes):
@@ -1064,8 +1138,12 @@ def accept_quote(request_id: str, quote_id: str, user=Depends(current_user)):
         if q.get("status") == "withdrawn":
             continue
         store().update("plan_quotes", str(q.get("id")), {"status": "accepted" if str(q.get("id")) == quote_id else "declined"})
-    store().update("plan_requests", request_id, {"status": "awarded", "accepted_quote_id": quote_id})
-    return _public_request({**row, "status": "awarded"}, quotes=_quotes_for(request_id, reveal=True))
+    now = datetime.now(timezone.utc).isoformat()
+    store().update("plan_requests", request_id, {"status": "awarded", "accepted_quote_id": quote_id, "engaged_at": now})
+    chosen = next((q for q in quotes if str(q.get("id")) == quote_id), {})
+    notify([str(chosen.get("designer_id") or "")], {"type": "plan_request", "request_id": request_id, "event": "accepted"})
+    _audit(user.id, "request_engaged", "plan_request", request_id)
+    return _public_request({**row, "status": "awarded", "engaged_at": now}, quotes=_quotes_for(request_id, reveal=True))
 
 
 @router.post("/plan-requests/{request_id}/close")

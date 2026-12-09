@@ -131,13 +131,13 @@ class FlagTests(unittest.TestCase):
         self.assertEqual(client.get("/plans").status_code, 200)
 
     def test_purchase_flag_needs_plans_flag(self):
-        os.environ["PLANS_PURCHASE_ENABLED"] = "true"
+        os.environ["PLANS_PAYMENTS_ENABLED"] = "true"
         os.environ["PLANS_ENABLED"] = "false"
         try:
-            self.assertFalse(C.purchase_enabled())
+            self.assertFalse(C.payments_enabled())
         finally:
             os.environ["PLANS_ENABLED"] = "true"
-            os.environ.pop("PLANS_PURCHASE_ENABLED")
+            os.environ.pop("PLANS_PAYMENTS_ENABLED")
 
 
 class ReadinessTests(Base):
@@ -190,9 +190,13 @@ class ReadinessTests(Base):
 
     def test_package_validation(self):
         with self.assertRaises(R.Invalid):
-            R.clean_plan({"packages": [{"name": "x", "price": 0, "license": "single_build"}]})
+            R.clean_plan({"packages": [{"name": "x", "price": "", "license": "single_build"}]})
+        with self.assertRaises(R.Invalid):
+            R.clean_plan({"packages": [{"name": "x", "price": -5, "license": "single_build"}]})
         with self.assertRaises(R.Invalid):
             R.clean_plan({"packages": [{"name": "x", "price": 10, "license": "resell"}]})
+        # 0 is a free package: ordering it grants at once.
+        self.assertEqual(R.clean_plan({"packages": [{"name": "x", "price": 0, "license": "study_set"}]})["packages"][0]["price"], 0)
 
 
 class IsolationTests(Base):

@@ -65,6 +65,11 @@ class Store:
         """Use one download if under the limit. Returns (allowed, remaining)."""
         raise NotImplementedError
 
+    def transition(self, table: str, row_id: str, from_statuses: set[str], patch: dict) -> dict | None:
+        """Update the row only if its status is one of from_statuses, in one statement.
+        Returns the new row, or None when the status had already moved on."""
+        raise NotImplementedError
+
     def throttle(self, key: str, limit: int, seconds: int) -> tuple[bool, int]:
         """Fixed-window counter shared by every process. Returns (allowed, retry_after_seconds)."""
         raise NotImplementedError
@@ -184,6 +189,14 @@ class MemoryStore(Store):
                 return False, 0
             row["downloads"] = used + 1
             return True, limit - used - 1
+
+    def transition(self, table, row_id, from_statuses, patch):
+        with self.lock:
+            row = self._find(table, row_id)
+            if row is None or row.get("status") not in from_statuses:
+                return None
+            row.update(copy.deepcopy(patch))
+            return copy.deepcopy(row)
 
     def throttle(self, key, limit, seconds):
         with self.lock:
@@ -375,6 +388,11 @@ class SupabaseStore(Store):
     def take_download(self, table, file_id, limit):
         row = self._rpc("plan_take_download", {"p_table": table, "p_file": file_id, "p_limit": limit})
         return bool(row.get("allowed")), int(row.get("remaining") or 0)
+
+    def transition(self, table, row_id, from_statuses, patch):
+        res = self._db().table(table).update(patch).eq("id", row_id).in_("status", sorted(from_statuses)).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
 
     def throttle(self, key, limit, seconds):
         row = self._rpc("plan_throttle_hit", {"p_key": key, "p_limit": limit, "p_seconds": seconds})

@@ -68,6 +68,9 @@ class PlanSqlTest(unittest.TestCase):
             # Running the hardening file twice must also work.
             with open(os.path.join(HERE, "plans_hardening.sql")) as handle:
                 cur.execute(handle.read())
+            for _ in range(2):  # idempotent
+                with open(os.path.join(HERE, "plans_orders.sql")) as handle:
+                    cur.execute(handle.read())
 
     @classmethod
     def tearDownClass(cls):
@@ -182,14 +185,57 @@ class PlanSqlTest(unittest.TestCase):
         )[0]
         self.assertEqual(days, [True, True])
 
-    def test_scan_status_is_constrained_and_sketch_url_is_gone(self):
+    def test_scan_status_is_constrained(self):
         request = self.one("insert into public.plan_requests (buyer_id, region) values (%s, 'Pwani') returning id", (str(uuid.uuid4()),))[0]
         ok = self.one("insert into public.plan_request_files (request_id, owner_id, path, name, mime) values (%s, %s, 'p', 'n', 'image/jpeg') returning scan_status", (request, str(uuid.uuid4())))
         self.assertEqual(ok[0], "pending")
         with self.assertRaises(psycopg2.errors.CheckViolation):
             self.one("insert into public.plan_request_files (request_id, owner_id, path, name, mime, scan_status) values (%s, %s, 'p', 'n', 'image/jpeg', 'weird') returning id", (request, str(uuid.uuid4())))
-        cols = self.one("select count(*) from information_schema.columns where table_name = 'plan_requests' and column_name = 'sketch_url'")[0]
-        self.assertEqual(cols, 0)
+
+    def test_ramani_sql_is_additive(self):
+        """No statement in the Ramani migrations may drop, truncate or delete existing data."""
+        import re
+
+        for name in ("plans.sql", "plans_hardening.sql", "plans_orders.sql"):
+            with open(os.path.join(HERE, name)) as handle:
+                sql = re.sub(r"--[^\n]*", "", handle.read()).lower()
+            body = re.sub(r"\$\$.*?\$\$", "", sql, flags=re.S)  # function bodies prune their own rows
+            for word in (r"\bdrop\s+(table|column|index|schema|constraint|type)", r"\btruncate\b", r"\bdelete\s+from\b", r"\balter\s+column\b", r"\brename\b"):
+                self.assertIsNone(re.search(word, body), f"{name}: {word}")
+
+    def test_order_tables(self):
+        plan = self.new_plan()
+        buyer, seller = str(uuid.uuid4()), str(uuid.uuid4())
+        order = self.one(
+            "insert into public.plan_orders (code, plan_id, buyer_id, seller_id, license, price) values (%s, %s, %s, %s, 'single_build', 1000) returning id, status",
+            ("JO-" + uuid.uuid4().hex[:8], plan, buyer, seller),
+        )
+        self.assertEqual(order[1], "requested")
+        with self.assertRaises(psycopg2.errors.CheckViolation):
+            self.one("insert into public.plan_orders (code, plan_id, buyer_id, seller_id, license) values ('JO-X1', %s, %s, %s, 'single_build') returning id", (plan, buyer, buyer))
+        with self.assertRaises(psycopg2.errors.CheckViolation):
+            self.one("update public.plan_orders set status = 'paid' where id = %s returning id", (order[0],))
+        # Conditional transition: only one of many parallel releases wins.
+        self.one("update public.plan_orders set status = 'awaiting_payment' where id = %s returning id", (order[0],))
+
+        def release(cur):
+            cur.execute("update public.plan_orders set status = 'granted' where id = %s and status in ('awaiting_payment') returning id", (order[0],))
+            return cur.fetchone()
+
+        won = [r for r in self.parallel(release, [()] * 12) if r]
+        self.assertEqual(len(won), 1)
+        self.one("update public.plan_orders set status = 'completed' where id = %s returning id", (order[0],))
+        review = (order[0], seller, str(uuid.uuid4()))
+        self.one("insert into public.plan_reviews (order_id, designer_id, reviewer_id, accuracy, quality, communication, speed) values (%s, %s, %s, 5, 4, 5, 3) returning id", review)
+        with self.assertRaises(psycopg2.errors.UniqueViolation):
+            self.one("insert into public.plan_reviews (order_id, designer_id, reviewer_id, accuracy, quality, communication, speed) values (%s, %s, %s, 5, 4, 5, 3) returning id", review)
+        with self.assertRaises(psycopg2.errors.CheckViolation):
+            self.one("insert into public.plan_reviews (designer_id, reviewer_id, accuracy, quality, communication, speed) values (%s, %s, 5, 4, 5, 3) returning id", (seller, buyer))
+        # RLS on and no policies: client roles see nothing even if a grant slips in.
+        self.assertTrue(self.one("select bool_and(relrowsecurity) from pg_class where relname in ('plan_orders', 'plan_reviews', 'plan_order_events', 'designer_saves')")[0])
+        self.assertEqual(self.one("select count(*) from pg_policies where tablename in ('plan_orders', 'plan_reviews', 'plan_order_events', 'designer_saves')")[0], 0)
+        cols = self.one("select count(*) from information_schema.columns where table_name = 'plan_requests' and column_name in ('completed_at', 'engaged_at')")[0]
+        self.assertEqual(cols, 2)
 
 
 if __name__ == "__main__":

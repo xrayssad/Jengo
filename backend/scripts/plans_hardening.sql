@@ -22,8 +22,8 @@ create table if not exists public.plan_request_files (
 );
 create index if not exists plan_request_files_request_idx on public.plan_request_files (request_id, created_at);
 
--- Sketches were a public URL in the first draft. Attachments replace them.
-alter table public.plan_requests drop column if exists sketch_url;
+-- Sketches were a public URL in the first draft. Attachments replace them. The old
+-- sketch_url column (if any) is left in place and unused: migrations here are additive only.
 
 -- ------------------------------------------------------------ 4. scan status
 

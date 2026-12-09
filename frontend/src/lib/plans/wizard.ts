@@ -141,7 +141,7 @@ export function stepErrors(step: WizardStep, draft: PlanDraft, ctx: { verified: 
     draft.packages.forEach((pkg, index) => {
       if (!pkg.name.trim()) out.push(`packages.${index}.name`);
       const price = n(pkg.price);
-      if (price === null || price <= 0) out.push(`packages.${index}.price`);
+      if (price === null || price < 0) out.push(`packages.${index}.price`);
       if (!pkg.license) out.push(`packages.${index}.license`);
     });
     if (SIGNED.has(draft.readiness)) {
