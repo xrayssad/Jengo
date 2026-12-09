@@ -43,6 +43,8 @@ export type SellerCard = {
   blue_tick: boolean;
   response: "" | "within_hour" | "within_day";
   rating?: Rating | null;
+  /** False when the seller posts plans without the optional designer profile. */
+  has_profile?: boolean;
 };
 
 export type PlanMedia = { id: string; kind: "cover" | "gallery" | "preview" | "built"; url: string; page: number };
@@ -130,6 +132,9 @@ export type Designer = SellerCard & {
 export type MyDesigner = {
   profile: Designer | null;
   verified: boolean;
+  registration_level?: "none" | "declared" | "verified";
+  /** Seller identity defaults from the account (or the profile, when there is one). */
+  account?: { type: string; name: string; phone: string; whatsapp: string };
   registrations: (Registration & { id: string; reviewer_note: string; submitted_at: string })[];
 };
 
@@ -301,10 +306,10 @@ export function uploadDesignerImage(file: File) {
   return send<{ url: string }>("/designers/me/image", { method: "POST", body: form });
 }
 
-export function submitRegistration(fields: { body: string; number: string; expires_on: string; holder_name: string; body_other?: string }, file: File) {
+export function submitRegistration(fields: { body: string; number: string; expires_on: string; holder_name: string; body_other?: string }, file?: File | null) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.append(key, value || "");
-  form.append("file", file);
+  if (file) form.append("file", file);
   return send<{ id: string; status: string }>("/designers/me/registrations", { method: "POST", body: form });
 }
 

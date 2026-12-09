@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, X } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import { fetchBookings, fetchListing, setBookingStatus, type Booking } from "@/lib/api";
+import BackLink from "@/components/BackLink";
 
 type Row = Booking & { title?: string };
 
@@ -40,9 +41,9 @@ export default function IncomingPage() {
     <main className="min-h-screen pb-24 overflow-x-hidden" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas-read flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Requests I received</h1>
             <p className="page-note">Accept or decline</p>

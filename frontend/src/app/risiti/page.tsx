@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createReview, fetchBookings, fetchListing, formatPrice, periodLabel, setBookingStatus } from "@/lib/api";
 import { PaymentListSkeleton } from "@/components/Skeletons";
+import BackLink from "@/components/BackLink";
 
 type Row = {
   id: string;
@@ -88,9 +89,9 @@ export default function RisitiPage() {
     <main className="min-h-screen pb-24 overflow-x-hidden" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas-read flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Receipts</h1>
             <p className="page-note">Accepted requests. Money is not taken here.</p>

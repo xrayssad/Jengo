@@ -11,6 +11,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { fetchSavedDesigners, fetchSavedPlans, type Designer, type Plan, type SellerCard } from "@/lib/plans/api";
 import { EXTRA, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 export default function SavedClient() {
   const router = useRouter();
@@ -36,7 +37,7 @@ export default function SavedClient() {
   return (
     <AuthGate>
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-        <ScreenHeader title={c(EXTRA.saved)} backLabel="Back" onBack={() => router.push("/plans")} />
+        <ScreenHeader title={c(EXTRA.saved)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="canvas-read px-4 pt-2 space-y-3">
           <div className="deal-switch plan-tabs" role="tablist">
             {(["plans", "designers"] as const).map((key) => (

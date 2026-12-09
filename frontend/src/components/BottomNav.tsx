@@ -8,33 +8,13 @@ import { Home, Clapperboard, Plus, MessageCircle, User } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { haptic, motionDur, motionEase, tapSpring, usePrefersReducedMotion } from "@/lib/motion";
 import { useInboxLive } from "./MqttInbox";
-
-const STACK_KEY = "jengo_tab_stack";
+import { goRoot } from "@/lib/navigation";
 
 function tabFor(path: string) {
   if (path.startsWith("/reels")) return "/reels";
   if (path === "/messages" || path.startsWith("/messages/") || path.startsWith("/chat")) return "/messages";
   if (path === "/profile" || path.startsWith("/settings") || path.startsWith("/hakiki")) return "/profile";
   return "/home";
-}
-
-function readStack(): Record<string, string> {
-  try {
-    const data = JSON.parse(sessionStorage.getItem(STACK_KEY) || "{}") as Record<string, string>;
-    return data && typeof data === "object" ? data : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeStack(tab: string, full: string) {
-  const data = readStack();
-  data[tab] = full;
-  try {
-    sessionStorage.setItem(STACK_KEY, JSON.stringify(data));
-  } catch {
-    /* quota */
-  }
 }
 
 const items = [
@@ -98,12 +78,6 @@ export default function BottomNav({ hidden = false }: { hidden?: boolean }) {
     };
   }, [hidden, tucked]);
 
-  useEffect(() => {
-    if (hidden) return;
-    if (path.startsWith("/login") || path.startsWith("/register")) return;
-    writeStack(currentTab, `${path}${window.location.search}`);
-  }, [currentTab, hidden, path]);
-
   const link = (item: (typeof items)[number]) => {
     const Icon = item.icon;
     const active = currentTab === item.href;
@@ -115,10 +89,11 @@ export default function BottomNav({ hidden = false }: { hidden?: boolean }) {
         aria-current={active ? "page" : undefined}
         onClick={(event) => {
           haptic("light");
+          // Root tabs never restore a remembered sub-page and never stack history (src/lib/navigation.ts).
+          event.preventDefault();
           if (active) {
-            event.preventDefault();
             if (path !== item.href) {
-              router.push(item.href);
+              goRoot(router, item.href, path);
               return;
             }
             if (window.scrollY > 16) {
@@ -128,12 +103,7 @@ export default function BottomNav({ hidden = false }: { hidden?: boolean }) {
             window.dispatchEvent(new Event("jengo-tab-refresh"));
             return;
           }
-          const saved = readStack()[item.href];
-          const savedPath = saved?.split("?")[0] || "";
-          if (saved && savedPath && savedPath !== item.href) {
-            event.preventDefault();
-            router.push(saved);
-          }
+          goRoot(router, item.href, path);
         }}
       >
         {active ? (

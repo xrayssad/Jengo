@@ -10,6 +10,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { fetchListing, fetchListingDm, formatPrice, sendListingDm, type ChatMessage, type Listing } from "@/lib/api";
 import { getPreciseLocation } from "@/lib/geo";
 import { useT } from "@/lib/i18n";
+import { goBack } from "@/lib/navigation";
 
 function stampLabel(iso?: string) {
   const at = Date.parse(iso || "");
@@ -109,7 +110,7 @@ export default function ChatClient({ id, title, peer }: { id: string; title: str
       <main className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--paper)" }}>
         <header className="topbar">
           <div className="canvas-read flex items-center gap-3 px-5">
-            <button type="button" onClick={() => router.back()} className="soft-icon-btn shrink-0" aria-label="Back">
+            <button type="button" onClick={() => goBack(router)} className="soft-icon-btn shrink-0" aria-label="Back">
               <ArrowLeft size={18} color="var(--ink)" />
             </button>
             <div className="min-w-0">

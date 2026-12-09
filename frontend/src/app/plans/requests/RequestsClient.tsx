@@ -15,6 +15,7 @@ import { formatPrice, phoneTelHref, phoneWaHref, timeAgo } from "@/lib/api";
 import { acceptPlanQuote, closePlanRequest, completePlanRequest, declinePlanQuote, fetchEngagedRequests, fetchMyPlanRequests, fetchPlanRequestInbox, sendPlanQuote, type PlanRequest } from "@/lib/plans/api";
 import { OFF_APP, ORDER, REQUEST_FLOW, REQUEST_STATUS, SAFETY_TIPS, UI, VERIFIED_MARK } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const T = {
   title: { sw: "Maombi ya ramani", en: "Plan requests" },
@@ -101,7 +102,7 @@ export default function RequestsClient() {
   return (
     <AuthGate>
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-        <ScreenHeader title={c(T.title)} backLabel="Back" onBack={() => router.push("/plans")} />
+        <ScreenHeader title={c(T.title)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="canvas-read px-4 pt-2 space-y-3">
           <div className="deal-switch plan-tabs is-three" role="tablist">
             {(["mine", "inbox", "engaged"] as const).map((key) => (

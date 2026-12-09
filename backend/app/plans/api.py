@@ -86,6 +86,14 @@ def seller_verified(user_id: str) -> bool:
     return R.registration_state(_registrations([user_id]).get(user_id)) == "verified"
 
 
+def seller_level(user_id: str) -> str:
+    """none, declared or verified: what PLAN_READINESS_RULES checks."""
+    return R.registration_level(_registrations([user_id]).get(user_id))
+
+
+READINESS_LOCKED = "readiness_unverified: this readiness level needs a declared registration (developed design) or an admin-verified one (permit-ready and construction sets)"
+
+
 def _designer(user_id: str) -> dict | None:
     return store().get("designer_profiles", user_id)
 
@@ -116,6 +124,7 @@ def _seller_card(user_id: str, profile: dict | None, person: dict | None, reg: d
         "verified": R.registration_state(reg) == "verified",
         "blue_tick": bool(person.get("is_verified")),
         "response": R.response_badge(p.get("response_minutes")),
+        "has_profile": bool(profile) and not p.get("hidden"),
     }
 
 
@@ -193,9 +202,16 @@ def public_plan(row: dict, packages: list[dict], seller: dict | None, *, media: 
     attrs["declarations"] = {"copyright_reg": declarations.get("copyright_reg", "")}
     if owner_view:
         attrs["declarations"] = declarations
+    shown = dict(attrs.get("seller") or {})
+    if not owner_view:
+        # Phone numbers are given out through the inquiry route only.
+        attrs["seller"] = {"type": shown.get("type", ""), "name": shown.get("name", "")}
     item["attributes"] = attrs
     item["packages"] = packages
     item["seller_id"] = row.get("seller_id")
+    if seller is not None and not seller.get("has_profile"):
+        # Without a designer profile the plan's own seller identity is what buyers see.
+        seller = {**seller, "name": shown.get("name") or seller.get("name"), "seller_type": shown.get("type") or seller.get("seller_type")}
     item["seller"] = seller
     item["seller_verified"] = bool(seller and seller.get("verified"))
     item["seller_regions"] = (seller or {}).get("regions") or []
@@ -364,30 +380,46 @@ def inquire(plan_id: str, request: Request, payload: dict = Body(...), user=Depe
     if not channel:
         raise HTTPException(status_code=400, detail="Written questions go through the chat")
     _, count = store().record_inquiry(plan_id, str(row.get("seller_id")), user.id, channel, "")
-    profile = _designer(str(row.get("seller_id"))) or {}
-    return {"ok": True, "inquiries_count": count, "phone": profile.get("phone") or "", "whatsapp": profile.get("whatsapp") or ""}
+    own = (row.get("attributes") or {}).get("seller") or {}
+    fallback = _account_seller(str(row.get("seller_id")))
+    phone = own.get("phone") or fallback.get("phone") or ""
+    return {"ok": True, "inquiries_count": count, "phone": phone, "whatsapp": own.get("whatsapp") or fallback.get("whatsapp") or phone}
 
 
 # ---------------------------------------------------------------- seller
 
 
 def _require_profile(user) -> dict:
+    """Designer-only actions (quoting on custom requests). Posting plans does not need a profile."""
     profile = _designer(user.id)
     if not profile:
         raise HTTPException(status_code=400, detail="Create your designer profile first")
     return profile
 
 
+def _account_seller(user_id: str) -> dict:
+    person = store().profiles([user_id]).get(user_id) or {}
+    profile = _designer(user_id) or {}
+    return {
+        "type": profile.get("seller_type") or "",
+        "name": profile.get("display_name") or person.get("full_name") or person.get("username") or "",
+        "phone": profile.get("phone") or person.get("phone") or "",
+        "whatsapp": profile.get("whatsapp") or person.get("phone") or "",
+    }
+
+
 @router.post("/plans")
 def create_plan(request: Request, payload: dict = Body(default={}), user=Depends(current_user)):
-    _require_profile(user)
     gate("plan_create", request, user)
     try:
         clean = R.clean_plan(payload)
     except R.Invalid as exc:
         _bad(exc)
-    if not R.readiness_allowed(clean["readiness"], seller_verified(user.id)):
-        raise HTTPException(status_code=400, detail="Only verified designers can list signed or developed plans")
+    if not R.readiness_allowed(clean["readiness"], seller_level(user.id)):
+        raise HTTPException(status_code=400, detail=READINESS_LOCKED)
+    given = clean["attributes"].get("seller") or {}
+    defaults = _account_seller(user.id)
+    clean["attributes"]["seller"] = {key: given.get(key) or defaults.get(key, "") for key in ("type", "name", "phone", "whatsapp")}
     plan_id = str(uuid.uuid4())
     row = {
         **_plan_row(clean),
@@ -417,12 +449,12 @@ def update_plan(plan_id: str, payload: dict = Body(...), user=Depends(current_us
         clean = R.clean_plan(merged)
     except R.Invalid as exc:
         _bad(exc)
-    verified = seller_verified(user.id)
-    if not R.readiness_allowed(clean["readiness"], verified):
-        raise HTTPException(status_code=400, detail="Only verified designers can list signed or developed plans")
+    level = seller_level(user.id)
+    if not R.readiness_allowed(clean["readiness"], level):
+        raise HTTPException(status_code=400, detail=READINESS_LOCKED)
     packages = clean.get("packages") or []
     if row.get("status") == "published":
-        problems = R.publish_problems(clean, packages, seller_verified=verified, has_cover=bool(row.get("cover_url")))
+        problems = R.publish_problems(clean, packages, seller_level=level, has_cover=bool(row.get("cover_url")))
         if problems:
             raise HTTPException(status_code=400, detail="incomplete:" + ",".join(problems))
     patch = {**_plan_row(clean), "updated_at": now_iso(), "price_from": R.price_from(packages)}
@@ -436,7 +468,7 @@ def update_plan(plan_id: str, payload: dict = Body(...), user=Depends(current_us
 def plan_problems(plan_id: str, user=Depends(current_user)):
     row = _own_plan(plan_id, user)
     packages = _packages([plan_id])[plan_id]
-    return {"problems": R.publish_problems(row, packages, seller_verified=seller_verified(user.id), has_cover=bool(row.get("cover_url")))}
+    return {"problems": R.publish_problems(row, packages, seller_level=seller_level(user.id), has_cover=bool(row.get("cover_url")))}
 
 
 @router.post("/plans/{plan_id}/publish")
@@ -444,7 +476,7 @@ def publish_plan(plan_id: str, user=Depends(current_user)):
     row = _own_plan(plan_id, user)
     _not_on_hold(row)
     packages = _packages([plan_id])[plan_id]
-    problems = R.publish_problems(row, packages, seller_verified=seller_verified(user.id), has_cover=bool(row.get("cover_url")))
+    problems = R.publish_problems(row, packages, seller_level=seller_level(user.id), has_cover=bool(row.get("cover_url")))
     if problems:
         raise HTTPException(status_code=400, detail="incomplete:" + ",".join(problems))
     patch = {"status": "published", "updated_at": now_iso()}
@@ -817,11 +849,14 @@ def my_designer(user=Depends(current_user)):
         }
         for r in regs
     ]
-    if not profile:
-        return {"profile": None, "registrations": reg_items, "verified": False}
-    person = store().profiles([user.id]).get(user.id)
     latest = _registrations([user.id]).get(user.id)
-    return {"profile": public_designer(profile, person, latest), "registrations": reg_items, "verified": R.registration_state(latest) == "verified"}
+    level = R.registration_level(latest)
+    account = _account_seller(user.id)
+    base = {"registrations": reg_items, "verified": level == "verified", "registration_level": level, "account": account}
+    if not profile:
+        return {"profile": None, **base}
+    person = store().profiles([user.id]).get(user.id)
+    return {"profile": public_designer(profile, person, latest), **base}
 
 
 @router.put("/designers/me")
@@ -859,10 +894,11 @@ def submit_registration(
     expires_on: str = Form(...),
     holder_name: str = Form(""),
     body_other: str = Form(""),
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
     user=Depends(current_user),
 ):
-    _require_profile(user)
+    """A designer profile is not needed. The certificate is optional: without it an admin checks the
+    number against the AQRB/ERB register before verifying."""
     gate("registration", request, user)
     try:
         clean = R.clean_registration({"body": body, "number": number, "expires_on": expires_on, "holder_name": holder_name, "body_other": body_other})
@@ -873,11 +909,14 @@ def submit_registration(
     pending = store().select("designer_registrations", {"user_id": user.id, "status": "pending"}, limit=1)
     if pending:
         raise HTTPException(status_code=400, detail="A registration is already waiting for review")
-    checked = _read_upload(file, "document")
-    stored = _store_private(f"{user.id}/registrations", checked)
+    doc = {"doc_key": None, "doc_scan_status": "clean"}
+    if file is not None and (file.filename or ""):
+        checked = _read_upload(file, "document")
+        stored = _store_private(f"{user.id}/registrations", checked)
+        doc = {"doc_key": stored["path"], "doc_scan_status": stored["scan_status"]}
     saved = store().insert(
         "designer_registrations",
-        {**clean, "user_id": user.id, "doc_key": stored["path"], "doc_scan_status": stored["scan_status"], "status": "pending", "submitted_at": now_iso()},
+        {**clean, "user_id": user.id, **doc, "status": "pending", "submitted_at": now_iso()},
     )
     _audit(user.id, "registration_submitted", "registration", str(saved.get("id")))
     return {"id": saved.get("id"), "status": "pending"}
@@ -1395,12 +1434,18 @@ def admin_registrations(status: str = "pending", user=Depends(_admin)):
     status = status if status in {"pending", "verified", "rejected"} else "pending"
     rows = store().select("designer_registrations", {"status": status}, order="submitted_at", desc=False, limit=100)
     profiles = {str(p.get("id")): p for p in store().select("designer_profiles", within=("id", [str(r.get("user_id")) for r in rows]), limit=200)}
+    people = store().profiles([str(r.get("user_id")) for r in rows])
     return {
         "items": [
             {
                 "id": r.get("id"),
                 "user_id": r.get("user_id"),
-                "designer_name": (profiles.get(str(r.get("user_id"))) or {}).get("display_name") or "",
+                # A designer profile is optional; fall back to the account name.
+                "designer_name": (profiles.get(str(r.get("user_id"))) or {}).get("display_name")
+                or (people.get(str(r.get("user_id"))) or {}).get("full_name")
+                or r.get("holder_name")
+                or "",
+                "has_document": bool(r.get("doc_key")),
                 "seller_type": (profiles.get(str(r.get("user_id"))) or {}).get("seller_type") or "",
                 "body": r.get("body"),
                 "body_other": r.get("body_other") or "",

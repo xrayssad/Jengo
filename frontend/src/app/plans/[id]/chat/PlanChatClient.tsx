@@ -14,6 +14,7 @@ import { blockPlanPerson, fetchPlanChat, sendPlanChat, type PlanChat } from "@/l
 import { UI } from "@/lib/plans/copy";
 import { chatText, parseOrderLine } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const T = {
   note: { sw: "Mazungumzo kuhusu ramani", en: "Conversation about a plan" },
@@ -97,7 +98,7 @@ export default function PlanChatClient({ id, peer }: { id: string; peer: string 
       <main className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--paper)" }}>
         <header className="topbar">
           <div className="canvas-read flex items-center gap-3 px-5">
-            <button type="button" onClick={() => router.back()} className="soft-icon-btn shrink-0" aria-label="Back">
+            <button type="button" onClick={() => goBack(router)} className="soft-icon-btn shrink-0" aria-label="Back">
               <ArrowLeft size={18} color="var(--ink)" />
             </button>
             <div className="min-w-0 flex-1">

@@ -216,6 +216,7 @@ def clean_plan(raw: dict | None) -> dict:
         "scale": text(src.get("scale"), 20),
         "metric": src.get("metric") is not False,
         "signers": clean_signers(src.get("signers")),
+        "seller": clean_seller(src.get("seller")),
         "declarations": clean_declarations(src.get("declarations")),
         "services": {
             key: value
@@ -233,16 +234,34 @@ def clean_plan(raw: dict | None) -> dict:
     return out
 
 
-def readiness_allowed(readiness: str, seller_verified: bool) -> bool:
-    """Registration is optional, except for permit-ready and construction sets: those need a verified seller."""
-    if readiness not in C.SIGNED_READINESS:
-        return True
-    return seller_verified
+def registration_level(row: dict | None, today: date | None = None) -> str:
+    """none, declared (entered by the seller, waiting or verified) or verified (by an admin, not expired)."""
+    state = registration_state(row, today)
+    if state == "verified":
+        return "verified"
+    if state == "pending":
+        return "declared"
+    return "none"
 
 
-def publish_problems(plan: dict, packages: list[dict], *, seller_verified: bool, has_cover: bool, today: date | None = None) -> list[str]:
+def _level(value) -> str:
+    if isinstance(value, bool):
+        return "verified" if value else "none"
+    return value if value in C.REGISTRATION_LEVELS else "none"
+
+
+def readiness_allowed(readiness: str, seller_level) -> bool:
+    """PLAN_READINESS_RULES: concept needs nothing, a developed design a declared registration,
+    permit-ready and construction sets a verified one. Accepts a level or the old verified flag."""
+    need = C.PLAN_READINESS_RULES.get(readiness, "verified")
+    have = _level(seller_level)
+    return C.REGISTRATION_LEVELS.index(have) >= C.REGISTRATION_LEVELS.index(need)
+
+
+def publish_problems(plan: dict, packages: list[dict], *, has_cover: bool, seller_verified: bool = False, seller_level: str | None = None, today: date | None = None) -> list[str]:
     """Everything that blocks publishing, as field names. Empty means ready."""
     today = today or date.today()
+    level = seller_level or ("verified" if seller_verified else "none")
     problems: list[str] = []
     if len(plan.get("title") or "") < 5:
         problems.append("title")
@@ -264,7 +283,7 @@ def publish_problems(plan: dict, packages: list[dict], *, seller_verified: bool,
     readiness = plan.get("readiness") or "concept"
     if readiness not in C.READINESS:
         problems.append("readiness")
-    elif not readiness_allowed(readiness, seller_verified):
+    elif not readiness_allowed(readiness, level):
         problems.append("readiness_unverified")
     if readiness in C.SIGNED_READINESS:
         signers = attrs.get("signers") or {}
@@ -582,6 +601,19 @@ def clean_profile(raw: dict | None) -> dict:
         "phone": phone,
         "whatsapp": whatsapp,
         "portfolio": portfolio,
+    }
+
+
+def clean_seller(raw: dict | None) -> dict:
+    """Who is selling this plan, shown on the plan. Defaults come from the account; all optional."""
+    src = raw if isinstance(raw, dict) else {}
+    phone = "".join(ch for ch in str(src.get("phone") or "") if ch.isdigit() or ch == "+")[:16]
+    whatsapp = "".join(ch for ch in str(src.get("whatsapp") or "") if ch.isdigit() or ch == "+")[:16]
+    return {
+        "type": choice(src.get("type"), C.SELLER_TYPES),
+        "name": text(src.get("name"), 80),
+        "phone": phone,
+        "whatsapp": whatsapp,
     }
 
 

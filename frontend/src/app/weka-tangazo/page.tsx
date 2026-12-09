@@ -19,9 +19,9 @@ import PlacePicker, { type PlaceValue } from "@/components/PlacePicker";
 import { bannedLocation, coordLabel, needsLandmark, resolvingLocation, reverseGeocode, roundCoord } from "@/lib/geo";
 import ScreenHeader from "@/components/ScreenHeader";
 import DateStrip from "@/components/DateStrip";
-import RamaniPostSheet from "@/components/plans/RamaniPostSheet";
 import { PLANS_ENABLED } from "@/lib/productFlags";
 import { pick, POST_ENTRY } from "@/lib/plans/copy";
+import { goBack } from "@/lib/navigation";
 
 const HOME_TENURE = ["gro", "cro", "licence", "other"] as const;
 const HOME_DOCS = ["title", "survey", "search", "receipts", "seller_id"] as const;
@@ -182,21 +182,6 @@ export default function WekaTangazoPage() {
   const { t, lang } = useI18n();
   const reduce = usePrefersReducedMotion();
   const [step, setStep] = useState(1);
-  const [ramani, setRamani] = useState(false);
-  /** The Ramani choice lives in the URL (?post=ramani), so a reload or a return from login reopens it. */
-  const openRamani = (on: boolean) => {
-    setRamani(on);
-    const url = new URL(window.location.href);
-    if (on) url.searchParams.set("post", "ramani");
-    else url.searchParams.delete("post");
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
-  };
-  useEffect(() => {
-    if (!PLANS_ENABLED) return;
-    if (new URLSearchParams(window.location.search).get("post") !== "ramani") return;
-    const id = window.setTimeout(() => setRamani(true), 0);
-    return () => window.clearTimeout(id);
-  }, []);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [category, setCategory] = useState<CategoryId>("rooms-houses");
   const [plot, setPlot] = useState<PlotDraft>(emptyPlot);
@@ -866,7 +851,6 @@ export default function WekaTangazoPage() {
   return (
     <AuthGate>
       <main className="wizard-page">
-        {PLANS_ENABLED ? <RamaniPostSheet open={ramani} lang={lang === "sw" ? "sw" : "en"} onClose={() => openRamani(false)} /> : null}
         <ScreenHeader
           compact
           title={t("wizard.post")}
@@ -874,7 +858,7 @@ export default function WekaTangazoPage() {
           backLabel={t("wizard.back")}
           step={step}
           steps={5}
-          onBack={() => (step > 1 ? go(step - 1) : router.push("/home"))}
+          onBack={() => (step > 1 ? go(step - 1) : goBack(router))}
         />
 
         <div className="wizard-body">
@@ -915,7 +899,7 @@ export default function WekaTangazoPage() {
                   );
                 })}
                 {PLANS_ENABLED ? (
-                  <button type="button" className="wizard-cat" aria-haspopup="dialog" onClick={() => openRamani(true)}>
+                  <button type="button" className="wizard-cat" onClick={() => router.push("/plans/new")}>
                     <Ruler size={22} />
                     <span className="wizard-cat-name">{pick(POST_ENTRY.name, lang === "sw" ? "sw" : "en")}</span>
                     <span className="wizard-cat-hint">{pick(POST_ENTRY.hint, lang === "sw" ? "sw" : "en")}</span>

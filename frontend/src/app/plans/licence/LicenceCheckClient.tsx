@@ -10,6 +10,7 @@ import { checkLicence, type LicenceCheck } from "@/lib/plans/api";
 import { LICENSES, ORDER } from "@/lib/plans/copy";
 import { shortDate } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 /** Anyone (a builder, an inspector) can check a certificate number. No login needed. */
 export default function LicenceCheckClient() {
@@ -58,7 +59,7 @@ export default function LicenceCheckClient() {
 
   return (
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-      <ScreenHeader title={c(ORDER.verifyTitle)} backLabel="Back" onBack={() => router.push("/plans")} />
+      <ScreenHeader title={c(ORDER.verifyTitle)} backLabel="Back" onBack={() => goBack(router)} />
       <div className="canvas-read px-4 pt-2 space-y-3">
         <p className="plan-fine">{c(ORDER.verifyNote)}</p>
         <form

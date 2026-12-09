@@ -16,6 +16,7 @@ import { DISPUTE_REASONS, LICENSES, OFF_APP, ORDER, ORDER_STATUS, PAYMENTS_SOON,
 import { closeSheet } from "@/lib/plans/afterSheet";
 import { fileSize, orderTone, parsePrice, shortDate } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 type SheetAction = Exclude<OrderAction, "review">;
 
@@ -65,7 +66,7 @@ function Order({ id }: { id: string }) {
   if (gone) {
     return (
       <main className="min-h-screen" style={{ backgroundColor: "var(--bg)" }}>
-        <ScreenHeader title={c(ORDER.orderNo)} backLabel="Back" onBack={() => router.push("/plans/orders")} />
+        <ScreenHeader title={c(ORDER.orderNo)} backLabel="Back" onBack={() => goBack(router)} />
         <p className="text-center py-16 px-5 plan-fine">{c(ORDER.notFound)}</p>
       </main>
     );

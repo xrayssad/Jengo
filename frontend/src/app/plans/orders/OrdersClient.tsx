@@ -12,6 +12,7 @@ import { fetchMyPlanOrders, fetchMyPlanSales, type PlanOrder } from "@/lib/plans
 import { LICENSES, ORDER, ORDER_STATUS, UI } from "@/lib/plans/copy";
 import { orderTone, shortDate } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 type Sales = Awaited<ReturnType<typeof fetchMyPlanSales>>;
 
@@ -62,7 +63,7 @@ export default function OrdersClient() {
   return (
     <AuthGate>
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-        <ScreenHeader title={c(tab === "mine" ? ORDER.mine : ORDER.sales)} backLabel="Back" onBack={() => router.push("/plans")} />
+        <ScreenHeader title={c(tab === "mine" ? ORDER.mine : ORDER.sales)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="canvas-read px-4 pt-2 space-y-3">
           <div className="deal-switch plan-tabs" role="tablist">
             {(["mine", "sales"] as const).map((key) => (

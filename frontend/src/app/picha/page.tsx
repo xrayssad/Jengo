@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download } from "lucide-react";
 import { readSavedImages, type SavedImage } from "@/lib/savedImages";
+import BackLink from "@/components/BackLink";
 
 export default function SavedImagesPage() {
   const [items, setItems] = useState<SavedImage[]>([]);
@@ -13,9 +14,9 @@ export default function SavedImagesPage() {
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Saved photos</h1>
             <p className="page-note">Photos you saved from a post</p>

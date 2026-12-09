@@ -9,6 +9,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { sendTakedown } from "@/lib/plans/api";
 import { UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const T = {
   intro: {
@@ -56,7 +57,7 @@ export default function TakedownPage() {
 
   return (
     <main className="wizard-page">
-      <ScreenHeader compact title={c(UI.takedown)} backLabel="Back" onBack={() => router.back()} />
+      <ScreenHeader compact title={c(UI.takedown)} backLabel="Back" onBack={() => goBack(router)} />
       <div className="wizard-body canvas-read">
         <p className="plan-text">{c(T.intro)}</p>
         <section className="plan-section">

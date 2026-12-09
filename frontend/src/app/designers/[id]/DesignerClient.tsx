@@ -16,6 +16,7 @@ import { fetchDesigner, saveDesigner, type Designer } from "@/lib/plans/api";
 import { EXTRA, SELLER_TYPES, SERVICES, UI, VERIFIED_MARK } from "@/lib/plans/copy";
 import { whatsappShare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const TEXT = {
   gone: { sw: "Mbunifu huyu hapatikani", en: "This designer is not available" },
@@ -75,7 +76,7 @@ export default function DesignerClient({ id }: { id: string }) {
     }
   };
 
-  const back = () => (window.history.length > 1 ? router.back() : router.push("/designers"));
+  const back = () => goBack(router);
 
   if (loading) return <main className="min-h-screen" style={{ backgroundColor: "var(--bg)" }}><DetailSkeleton /></main>;
   if (!designer) {

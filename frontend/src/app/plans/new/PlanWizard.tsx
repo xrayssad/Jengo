@@ -15,6 +15,7 @@ import {
   deletePlanMedia,
   fetchMyDesigner,
   fetchPlan,
+  submitRegistration,
   publishPlan,
   updatePlan,
   uploadPlanMedia,
@@ -40,8 +41,9 @@ import {
   type Copy,
 } from "@/lib/plans/copy";
 import DeliverableFiles from "@/components/plans/DeliverableFiles";
-import { emptyDraft, emptyPackage, firstBadStep, fromPlan, SIGNED, stepErrors, toPayload, WIZARD_STEPS, type PlanDraft, type WizardStep } from "@/lib/plans/wizard";
+import { emptyDraft, emptyPackage, firstBadStep, fromPlan, PLAN_READINESS_RULES, readinessAllowed, SIGNED, stepErrors, toPayload, WIZARD_STEPS, type PlanDraft, type RegistrationLevel, type WizardStep } from "@/lib/plans/wizard";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const T = {
   title: { sw: "Uza ramani", en: "Sell a plan" },
@@ -50,7 +52,32 @@ const T = {
   next: { sw: "Endelea", en: "Next" },
   publish: { sw: "Chapisha", en: "Publish" },
   saving: { sw: "Inahifadhi…", en: "Saving…" },
-  seller: { sw: "Wewe na usajili", en: "You and your registration" },
+  seller: { sw: "Wewe ni nani? (hiari)", en: "Who are you? (optional)" },
+  sellerHint: {
+    sw: "Hatua hii ni ya hiari. Ramani ya wazo haihitaji usajili wala wasifu wa mbunifu.",
+    en: "This step is optional. A concept plan needs no registration and no designer profile.",
+  },
+  sellerType: { sw: "Wewe ni", en: "You are" },
+  sellerName: { sw: "Jina litakaloonekana", en: "Name shown on the plan" },
+  sellerPhone: { sw: "Simu ya wateja", en: "Phone for buyers" },
+  sellerWhatsapp: { sw: "WhatsApp (hiari)", en: "WhatsApp (optional)" },
+  regTitle: { sw: "Usajili wa kitaaluma (hiari)", en: "Professional registration (optional)" },
+  regBody: { sw: "Bodi", en: "Body" },
+  regNumber: { sw: "Namba ya usajili", en: "Registration number" },
+  regExpiry: { sw: "Tarehe ya kuisha", en: "Expiry date" },
+  regSave: { sw: "Hifadhi usajili", en: "Save registration" },
+  regPending: { sw: "Usajili haujahakikiwa. Admin ataukagua.", en: "Registration not verified yet. An admin will check it." },
+  regRejected: { sw: "Usajili wako wa mwisho haukukubaliwa. Unaweza kutuma upya.", en: "Your last registration was not accepted. You can send it again." },
+  skip: { sw: "Ruka hatua hii", en: "Skip this step" },
+  lockDeveloped: {
+    sw: "Imefungwa: weka namba ya usajili (AQRB au ERB) hapo juu ili kufungua.",
+    en: "Locked: enter a registration number (AQRB or ERB) above to unlock.",
+  },
+  lockSigned: {
+    sw: "Imefungwa: inahitaji usajili uliohakikiwa na admin (AQRB, na ERB kwa ramani za kibali). Tuma usajili, kisha subiri uhakiki.",
+    en: "Locked: needs a registration verified by an admin (AQRB, plus ERB for permit sets). Send your registration, then wait for the check.",
+  },
+  promote: { sw: "Jitangaze kama mbunifu (hiari)", en: "Advertise as a designer (optional)" },
   noProfile: { sw: "Tengeneza wasifu wa mbunifu kwanza.", en: "Create your designer profile first." },
   makeProfile: { sw: "Tengeneza wasifu", en: "Create profile" },
   editProfile: { sw: "Badilisha wasifu", en: "Edit profile" },
@@ -133,8 +160,10 @@ const T = {
 } satisfies Record<string, Copy>;
 
 const ERRORS: Record<string, Copy> = {
-  profile: T.noProfile,
-  readiness_unverified: T.notVerified,
+  readiness_unverified: {
+    sw: "Kiwango hiki kimefungwa kwa usajili wako wa sasa. Chagua \"Ramani ya wazo\" au weka usajili.",
+    en: "Your current registration does not unlock this level. Choose \"Concept\" or add a registration.",
+  },
   title: { sw: "Andika jina la herufi 5 au zaidi.", en: "Write a title of at least 5 letters." },
   description: { sw: "Andika maelezo ya herufi 20 au zaidi.", en: "Write a description of at least 20 letters." },
   style: { sw: "Chagua mtindo.", en: "Choose a style." },
@@ -185,8 +214,20 @@ export default function PlanWizard() {
   const [done, setDone] = useState(false);
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
+  const loadMe = () =>
+    fetchMyDesigner()
+      .then((res) => {
+        setMe(res);
+        // A new plan starts with the account's seller identity; the seller can edit it.
+        if (!params?.get("id") && res.account) {
+          const account = res.account;
+          setDraft((cur) => (cur.seller.name || cur.seller.phone ? cur : { ...cur, seller: { ...account } }));
+        }
+      })
+      .catch(() => setMe({ profile: null, registrations: [], verified: false, registration_level: "none" }));
+
   useEffect(() => {
-    fetchMyDesigner().then(setMe).catch(() => setMe({ profile: null, registrations: [], verified: false }));
+    void loadMe();
     const id = params?.get("id");
     if (id) {
       fetchPlan(id)
@@ -202,7 +243,25 @@ export default function PlanWizard() {
 
   const current = WIZARD_STEPS[step];
   const hasCover = media.some((m) => m.kind === "cover");
-  const ctx = { verified: Boolean(me?.verified), hasCover, hasProfile: Boolean(me?.profile) };
+  const level: RegistrationLevel = me?.registration_level || (me?.verified ? "verified" : "none");
+  const ctx = { level, hasCover };
+  const lastReg = me?.registrations?.[0];
+  const [reg, setReg] = useState({ body: "AQRB", number: "", expires_on: "" });
+  const [regBusy, setRegBusy] = useState(false);
+  const [regError, setRegError] = useState("");
+  const saveRegistration = async () => {
+    setRegBusy(true);
+    setRegError("");
+    try {
+      await submitRegistration({ ...reg, holder_name: draft.seller.name });
+      await loadMe();
+    } catch (err) {
+      setRegError(err instanceof Error ? err.message : "");
+    } finally {
+      setRegBusy(false);
+    }
+  };
+  const setSeller = (patch: Partial<PlanDraft["seller"]>) => setDraft((cur) => ({ ...cur, seller: { ...cur.seller, ...patch } }));
   const errors = stepErrors(current, draft, ctx);
   const show = (key: string) => (tried && errors.includes(key) ? <span className="wizard-error">{errorText(key, c)}</span> : null);
   const set = <K extends keyof PlanDraft>(key: K, value: PlanDraft[K]) => setDraft((cur) => ({ ...cur, [key]: value }));
@@ -373,6 +432,9 @@ export default function PlanWizard() {
             <h1 className="font-heading text-4xl">{c(T.published)}</h1>
             <button type="button" className="btn-primary" onClick={() => router.push(`/plans/${planId}`)}>{c(T.view)}</button>
             <button type="button" className="btn-secondary" onClick={() => router.push("/plans/mine")}>{c(T.mine)}</button>
+            {me?.profile ? null : (
+              <Link href="/designers/me" className="plan-link-btn">{c(T.promote)}</Link>
+            )}
           </div>
         </main>
       </AuthGate>
@@ -402,38 +464,73 @@ export default function PlanWizard() {
           backLabel={c(T.back)}
           step={step + 1}
           steps={WIZARD_STEPS.length}
-          onBack={() => (step > 0 ? go(step - 1) : router.push("/plans/mine"))}
+          onBack={() => (step > 0 ? go(step - 1) : goBack(router))}
         />
         <div className="wizard-body canvas-read">
           <div key={step} className={dir === "back" ? "wizard-pane is-back" : "wizard-pane"}>
             {current === "seller" ? (
               <>
-                {me?.profile ? (
-                  <div className="seller-card plan-seller">
-                    <span className="plan-avatar" aria-hidden>{me.profile.logo_url ? <img src={me.profile.logo_url} alt="" /> : me.profile.name.slice(0, 1)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="plan-seller-name">{me.profile.firm_name || me.profile.name}</span>
-                      <span className="plan-fine block">{c(SELLER_TYPES[me.profile.seller_type])}</span>
-                    </span>
-                    {me.verified ? <span className="plan-badge is-verified"><ShieldCheck size={12} aria-hidden />{c(VERIFIED_MARK)}</span> : null}
+                <p className="wizard-tip">{c(T.sellerHint)}</p>
+                <div className="wizard-field">
+                  <span className="wizard-label">{c(T.sellerType)}</span>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(SELLER_TYPES).map(([key, label]) => (
+                      <button key={key} type="button" className={draft.seller.type === key ? "filter-chip is-on" : "filter-chip"} aria-pressed={draft.seller.type === key} onClick={() => setSeller({ type: draft.seller.type === key ? "" : key })}>
+                        {c(label)}
+                      </button>
+                    ))}
                   </div>
-                ) : me ? (
-                  <div className="wizard-banner">
-                    <p>{c(T.noProfile)}</p>
-                    <div>
-                      <Link href="/designers/me" className="btn-primary px-4">{c(T.makeProfile)}</Link>
+                </div>
+                <label className="wizard-field">
+                  <span className="wizard-label">{c(T.sellerName)}</span>
+                  <input className="wizard-input" value={draft.seller.name} maxLength={80} autoComplete="name" onChange={(e) => setSeller({ name: e.target.value })} />
+                </label>
+                <div className="wizard-row">
+                  <label className="wizard-field">
+                    <span className="wizard-label">{c(T.sellerPhone)}</span>
+                    <input className="wizard-input" value={draft.seller.phone} inputMode="tel" autoComplete="tel" maxLength={16} onChange={(e) => setSeller({ phone: e.target.value })} />
+                  </label>
+                  <label className="wizard-field">
+                    <span className="wizard-label">{c(T.sellerWhatsapp)}</span>
+                    <input className="wizard-input" value={draft.seller.whatsapp} inputMode="tel" maxLength={16} onChange={(e) => setSeller({ whatsapp: e.target.value })} />
+                  </label>
+                </div>
+
+                <div className="wizard-field">
+                  <span className="wizard-label">{c(T.regTitle)}</span>
+                  {!me ? (
+                    <JengoLoader size={20} />
+                  ) : level === "verified" ? (
+                    <p className="plan-note-strip is-good"><ShieldCheck size={14} aria-hidden /> {c(VERIFIED_MARK)}</p>
+                  ) : level === "declared" ? (
+                    <p className="plan-note-strip">{c(T.regPending)}</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {lastReg?.status === "rejected" ? <p className="wizard-tip">{c(T.regRejected)}</p> : null}
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={c(T.regBody)}>
+                        {["AQRB", "ERB"].map((body) => (
+                          <button key={body} type="button" className={reg.body === body ? "filter-chip is-on" : "filter-chip"} aria-pressed={reg.body === body} onClick={() => setReg({ ...reg, body })}>{body}</button>
+                        ))}
+                      </div>
+                      <input className="wizard-input" placeholder={c(T.regNumber)} aria-label={c(T.regNumber)} value={reg.number} maxLength={40} onChange={(e) => setReg({ ...reg, number: e.target.value })} />
+                      <label className="wizard-field" style={{ marginTop: 0 }}>
+                        <span className="wizard-label">{c(T.regExpiry)}</span>
+                        <input className="wizard-input" type="date" value={reg.expires_on} onChange={(e) => setReg({ ...reg, expires_on: e.target.value })} />
+                      </label>
+                      <button type="button" className="btn-secondary w-full py-3" disabled={regBusy || reg.number.trim().length < 2 || !reg.expires_on} onClick={saveRegistration}>
+                        {regBusy ? <JengoLoader size={18} /> : c(T.regSave)}
+                      </button>
+                      {regError ? <span className="wizard-error">{regError}</span> : null}
                     </div>
-                  </div>
-                ) : (
-                  <JengoLoader size={20} />
-                )}
-                {me?.profile ? <Link href="/designers/me" className="plan-link-btn mt-2">{c(T.editProfile)}</Link> : null}
-                {me && !me.verified ? <p className="wizard-tip">{c(T.notVerified)}</p> : null}
+                  )}
+                </div>
+
                 <div className="wizard-field">
                   <span className="wizard-label">{c(T.readiness)}</span>
                   <div className="plan-readiness">
                     {Object.entries(READINESS).map(([key, value]) => {
-                      const locked = SIGNED.has(key) && !me?.verified;
+                      const readiness = key as PlanDraft["readiness"];
+                      const locked = !readinessAllowed(readiness, level);
                       const on = draft.readiness === key;
                       return (
                         <button
@@ -441,20 +538,34 @@ export default function PlanWizard() {
                           type="button"
                           className={on ? "wizard-cat is-on" : "wizard-cat"}
                           aria-pressed={on}
+                          aria-disabled={locked || undefined}
                           disabled={locked}
-                          onClick={() => set("readiness", key as PlanDraft["readiness"])}
+                          onClick={() => set("readiness", readiness)}
                         >
                           <span className="wizard-cat-name">{c(value.label)}</span>
                           <span className="wizard-cat-hint">{c(value.note)}</span>
+                          {locked ? (
+                            <span className="wizard-cat-hint plan-lock-note">{c(PLAN_READINESS_RULES[readiness] === "declared" ? T.lockDeveloped : T.lockSigned)}</span>
+                          ) : null}
                           {on ? <Check className="wizard-cat-mark" size={16} /> : null}
                         </button>
                       );
                     })}
                   </div>
                   {draft.readiness === "concept" ? <p className="plan-concept">{c(CONCEPT_LABEL)}</p> : null}
+                  {draft.readiness === "developed_design" && level !== "verified" ? <p className="wizard-tip">{c(T.regPending)}</p> : null}
                   {show("readiness_unverified")}
-                  {show("profile")}
                 </div>
+                <button
+                  type="button"
+                  className="plan-link-btn mt-2"
+                  onClick={() => {
+                    if (!readinessAllowed(draft.readiness, level)) set("readiness", "concept");
+                    go(1);
+                  }}
+                >
+                  {c(T.skip)}
+                </button>
                 <LegalNotes only={["permit", "signatures", "general"]} compact />
               </>
             ) : null}
@@ -692,7 +803,7 @@ export default function PlanWizard() {
         <div className="wizard-actions keyboard-dock" style={{ bottom: "var(--keyboard-inset, 0px)" }}>
           {step > 0 ? <button type="button" className="btn-secondary" onClick={() => go(step - 1)}>{c(T.back)}</button> : null}
           {current !== "review" ? (
-            <button type="button" className="btn-primary inline-flex items-center justify-center gap-2" disabled={busy || (current === "seller" && !me?.profile)} onClick={forward}>
+            <button type="button" className="btn-primary inline-flex items-center justify-center gap-2" disabled={busy} onClick={forward}>
               {busy ? <JengoLoader size={18} /> : null}
               {busy ? c(T.saving) : c(T.next)}
             </button>

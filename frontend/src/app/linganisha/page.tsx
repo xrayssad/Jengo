@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { fetchListing, formatPrice, type Listing } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { quoteStay, readFit } from "@/lib/pricing";
+import BackLink from "@/components/BackLink";
 
 export default function ComparePage() {
   const t = useT();
@@ -33,7 +34,7 @@ export default function ComparePage() {
     <main className="min-h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/home" className="soft-icon-btn" aria-label={t("back")}><ArrowLeft size={18} /></Link>
+          <BackLink href="/home" className="soft-icon-btn" aria-label={t("back")}><ArrowLeft size={18} /></BackLink>
           <h1 className="page-title">{t("fit.compare")}</h1>
         </div>
       </header>

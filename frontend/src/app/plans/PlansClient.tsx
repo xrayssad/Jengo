@@ -14,6 +14,7 @@ import { activeCount, fromQuery, SORTS, toQuery, type PlanFilters } from "@/lib/
 import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import { afterSheet } from "@/lib/plans/afterSheet";
 import "@/components/plans/plans.css";
+import BackLink from "@/components/BackLink";
 
 const SORT_COPY: Record<PlanFilters["sort"], { sw: string; en: string }> = {
   newest: { sw: "Mpya kwanza", en: "Newest" },
@@ -77,9 +78,9 @@ export default function PlansClient() {
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="currentColor" />
-          </Link>
+          </BackLink>
           <div className="flex-1 min-w-0">
             <h1 className="page-title">{c(UI.tileLong)}</h1>
             <p className="page-note">{c(UI.listNote)}</p>

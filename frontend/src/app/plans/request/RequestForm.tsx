@@ -13,6 +13,7 @@ import { createPlanRequest, uploadRequestAttachment } from "@/lib/plans/api";
 import { ATTACH_ACCEPT, MAX_ATTACHMENTS, attachmentProblem, isPdfName } from "@/lib/plans/attachments";
 import { REGIONS, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const T = {
   note: { sw: "Wabunifu watakutumia bei na muda", en: "Designers send you a price and a timeline" },
@@ -162,7 +163,7 @@ export default function RequestForm() {
   return (
     <AuthGate>
       <main className="wizard-page">
-        <ScreenHeader compact title={c(UI.request)} note={c(T.note)} backLabel="Back" onBack={() => router.back()} />
+        <ScreenHeader compact title={c(UI.request)} note={c(T.note)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="wizard-body canvas-read">
           {designer ? <p className="wizard-tip">{c(T.direct)}</p> : null}
           <div className="wizard-field">

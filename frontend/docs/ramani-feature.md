@@ -41,9 +41,20 @@ confirms receipt.
 - Copy and legal text: `src/lib/plans/copy.ts` (SW and EN constants in one file).
 - Logic: `src/lib/plans/fit.ts`, `filters.ts`, `wizard.ts` (pure, tested).
 - Routes: `/plans`, `/plans/[id]`, `/plans/new`, `/plans/mine`, `/plans/request`, `/plans/requests`, `/plans/orders` (Ununuzi wangu / Oda za wateja), `/plans/orders/[id]`, `/plans/licence`, `/plans/saved`, `/plans/compare`, `/designers`, `/designers/[id]`, `/designers/me`, `/plans/takedown`. Each route sends you home when the flag is off.
-- "+" post flow: step 1 of `/weka-tangazo` has a "Ramani" card (ruler icon, hint "Uza ramani za nyumba au jitangaze kama mbunifu"). It opens `RamaniPostSheet` with "Weka ramani" (`/plans/new`), "Wasifu wa mbunifu" (`/designers/me`) and a quiet "Ramani zangu" link. The open sheet is kept in the URL (`/weka-tangazo?post=ramani`), so a reload or a guest's return after login reopens it.
+- "+" post flow: step 1 of `/weka-tangazo` has a "Ramani" card (ruler icon, hint "Uza ramani za nyumba au jitangaze kama mbunifu"). It opens the plan wizard (`/plans/new`) directly. A guest logs in and comes back to the wizard (`jengo_return`, cleared after use).
+- Anyone signed in can post a plan. A plan belongs to the user account (`plans.seller_id`); the seller name, phone and WhatsApp shown on it live in `plans.attributes.seller`, default from the account and can be edited. Phone numbers are only given out by the inquiry route. No migration was needed.
+- Wizard step 1, "Wewe ni nani?", is optional and can be skipped: seller type (Mbunifu aliyesajiliwa, Kampuni ya ubunifu, Mchoraji ramani, Mhandisi, Mkadiriaji majenzi, Mmiliki wa ramani), seller name and phones, and an optional registration (AQRB/ERB, number, expiry; the certificate file is optional and can be added from the designer profile).
+- The designer profile is optional. It is offered from Profile ("Jitangaze kama mbunifu, hiari"), the success screen after publishing, the owner's plan page and "Ramani zangu". Only people who create one appear in the designer directory. A plan posted without a profile shows the seller identity and no profile link.
 - Entry points elsewhere: `RamaniLinkCard` on My posts (to `/plans/mine`), Favorites (to `/plans/saved`) and Search (a "Ramani" chip, plus a card when the query looks like a plan search). All hidden when the flag is off.
-- Registration is optional. Only permit-ready (signed) and construction sets need a verified registration; concept and developed designs do not (`rules.readiness_allowed`, `wizard.stepErrors`).
+- Readiness rules live in one config, `PLAN_READINESS_RULES` (`backend/app/plans/config.py`, mirrored in `frontend/src/lib/plans/wizard.ts`), checked on create, edit and publish:
+
+  | Readiness | Needs | Shown as |
+  | --- | --- | --- |
+  | `concept` | nothing | "Ramani ya wazo, haijasainiwa kwa kibali" |
+  | `developed_design` | a declared registration (entered by the seller, waiting or verified) | "Usajili haujahakikiwa" until an admin verifies it; never the verified mark before that |
+  | `permit_set_signed`, `construction_set` | a registration verified by an admin, plus the signing architect (AQRB) and engineer (ERB) on the plan | verified mark |
+
+  Locked levels in the wizard say why and how to unlock them. This is the conservative default pending legal review.
 - Open Graph tags (title, description, cover) on `/plans/[id]` and `/designers/[id]` (`src/lib/plans/meta.ts`).
 - Home: a "Ramani" tile (ruler icon) is added only when the flag is on.
 
@@ -91,7 +102,7 @@ order in the private bucket). The licence certificate is a PDF; anyone can check
 | --- | --- | --- |
 | Home tiles | yes | "Plans" tile before Jobs |
 | "All" category sheet | yes | "House plans" row |
-| "+" chooser (`/weka-tangazo` step 1) | yes (added) | card opens the Ramani sheet |
+| "+" chooser (`/weka-tangazo` step 1) | yes (added) | card opens the plan wizard directly |
 | Post wizard steps 2-5 | excluded | listing-only steps; plans use `/plans/new` |
 | Search suggestions and synonyms | yes | plan words suggest `/plans` |
 | Search results (`/search`) | yes (added) | "Ramani" chip and plan-search card |
@@ -103,6 +114,19 @@ order in the private bucket). The licence certificate is a PDF; anyone can check
 | Admin | yes | `/admin` links to the Ramani queue (`/admin/plans`) |
 | Legacy category pages (`/nyumba`, `/maduka`, `/godown`, `/vifaa`, `/airbnb`) | excluded | listing categories only |
 | "Omba ramani maalum" | under `/plans` only | buyer action |
+
+## Navigation (9 Dec 2026)
+
+Bug: after leaving Ramani, the Home tab (and back from Profile, Chat or Reels) returned to `/plans`.
+Root cause: `src/components/BottomNav.tsx` kept a per-tab "last page" in `sessionStorage` (`jengo_tab_stack`). Every path that was not a tab, `/plans` included, was filed under the Home tab, so tapping Home restored `/plans`. Back arrows written as `<Link href="/home">` and Ramani back buttons that pushed `/plans` added extra history entries that the system back then replayed.
+
+Rules now (`src/lib/navigation.ts`):
+- The only fallback is `/home`. Nothing remembers the last section; the in-memory trail starts fresh on each load.
+- Bottom-nav tabs and drawer items do not stack history: from Home they push, elsewhere they replace. Back on Reels, Chat or Profile goes Home (`NavTrail`). Tapping Home always lands on `/home`; tapping the active tab scrolls to the top.
+- Back buttons (`goBack`, `BackLink`) use history only when the previous entry was opened inside the app this session; otherwise they go to `/home`.
+- The login return (`jengo_return`) is a same-origin path set by the login flow and cleared after use.
+
+E2E tests: `frontend/e2e/*.spec.ts` (`npm run test:e2e`, see `playwright.config.ts`).
 
 ## How to run locally (no production data)
 ```

@@ -12,6 +12,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { fetchMyDesigner, saveMyDesigner, submitRegistration, uploadDesignerImage, type MyDesigner, type PortfolioItem } from "@/lib/plans/api";
 import { REGIONS, SELLER_TYPES, SERVICES, VERIFIED_MARK } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const TEXT = {
   title: { sw: "Wasifu wa mbunifu", en: "Designer profile" },
@@ -206,7 +207,7 @@ export default function DesignerMePage() {
   return (
     <AuthGate>
       <main className="wizard-page">
-        <ScreenHeader compact title={c(TEXT.title)} note={c(TEXT.note)} backLabel="Back" onBack={() => router.push("/plans/mine")} />
+        <ScreenHeader compact title={c(TEXT.title)} note={c(TEXT.note)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="wizard-body canvas-read">
           {me?.verified ? (
             <p className="plan-note-strip is-good"><ShieldCheck size={14} aria-hidden /> {c(VERIFIED_MARK)}</p>

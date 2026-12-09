@@ -6,6 +6,7 @@ import { bootPreferences, getAuthUser, hasUsableSession, startSilentRenew } from
 import "@/lib/viewState";
 import { SHOW_LANDING_PAGE } from "@/lib/productFlags";
 import { hushAllReels } from "@/lib/reelsMedia";
+import NavTrail from "./NavTrail";
 import BottomNav from "./BottomNav";
 import SideDrawer from "./SideDrawer";
 import NativeChrome from "./NativeChrome";
@@ -138,6 +139,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   return (
     <InstallProvider>
       <MqttInbox>
+        <NavTrail />
         <NativeChrome />
         <SideDrawer />
         <PerfDebug />

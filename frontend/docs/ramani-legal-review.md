@@ -119,7 +119,14 @@ Nothing is sold through the app yet: Phase B (payments and licence certificates)
 - A surveyor's name and registration are optional fields.
 - The app records these as the seller states them. It does not check them against the AQRB or ERB registers.
 
-**Seller types the app offers.** Registered architect, design firm, draftsman/technician, structural engineer, quantity surveyor. Registration is optional: any seller can sell concept plans and developed designs. Permit-ready (signed) and construction sets need a registration verified by an admin.
+**Who can sell.** Anyone signed in can post a plan; a designer profile is optional. Seller types: registered architect, design firm, draftsman, engineer, quantity surveyor, plan owner.
+
+**Readiness rules (conservative default, pending this review).** One config, `PLAN_READINESS_RULES`:
+- Concept plans: no registration. Labelled "Ramani ya wazo, haijasainiwa kwa kibali".
+- Developed designs: the seller must declare a registration (body, number, expiry). Until an admin verifies it the plan shows "Usajili haujahakikiwa".
+- Permit-ready (signed) and construction sets: an admin-verified registration, plus the signing architect's AQRB and engineer's ERB numbers on the plan.
+
+Questions: is a declared, unverified registration enough for developed designs? Should a plan owner who is not a professional be allowed to resell a design they commissioned (this needs the designer's copyright release)?
 
 ## 5. Registration verification workflow (as built)
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { goRoot } from "@/lib/navigation";
 import {
   BadgeCheck,
   Bell,
@@ -31,6 +32,7 @@ const APP_VERSION = "0.1.0";
 
 export default function SideDrawer() {
   const path = usePathname() || "";
+  const router = useRouter();
   const { t, lang, setLang } = useI18n();
   const { preference, setTheme } = useTheme();
   const { canInstall } = useInstallPrompt();
@@ -106,13 +108,21 @@ export default function SideDrawer() {
     else setOpen(false);
   };
 
-  const leave = () => {
+  /** Drawer items are top-level destinations: pop the drawer's own history entry, then go without stacking. */
+  const leave = (event?: MouseEvent<HTMLAnchorElement>) => {
+    const href = event?.currentTarget.getAttribute("href") || "";
+    const plain = Boolean(event && href.startsWith("/") && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+    if (plain) event?.preventDefault();
+    const navigate = () => {
+      if (plain) goRoot(router, href, path);
+    };
     if (window.history.state?.jengoDrawer) {
-      const state = { ...(window.history.state || {}) };
-      delete state.jengoDrawer;
-      window.history.replaceState(state, "");
+      window.addEventListener("popstate", () => window.setTimeout(navigate, 0), { once: true });
+      window.history.back();
+      return;
     }
     setOpen(false);
+    navigate();
   };
 
   const drag = useRef({ x: 0, y: 0, on: false, sliding: false });
@@ -262,7 +272,7 @@ function DrawerLink({
   label: string;
   badge?: boolean;
   active?: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
     <Link href={href} className={active ? "drawer-row is-on" : "drawer-row"} aria-current={active ? "page" : undefined} onClick={onClick}>

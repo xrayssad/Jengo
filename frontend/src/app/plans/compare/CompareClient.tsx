@@ -13,6 +13,7 @@ import { fetchPlan, type Plan } from "@/lib/plans/api";
 import { EXTRA, READINESS, STYLES, UI } from "@/lib/plans/copy";
 import { readCompare, writeCompare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
 
 const ROWS: { label: { sw: string; en: string }; value: (p: Plan, c: ReturnType<typeof usePlansCopy>["c"]) => string }[] = [
   { label: { sw: "Bei", en: "Price" }, value: (p, c) => (p.price_from != null ? c(UI.from, { n: formatPrice(p.price_from) }) : "") },
@@ -55,7 +56,7 @@ export default function CompareClient() {
   const shown = ids.map((id) => plans[id]).filter((p): p is Plan => Boolean(p));
   return (
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-      <ScreenHeader title={c(EXTRA.compareTitle)} backLabel="Back" onBack={() => router.push("/plans")} />
+      <ScreenHeader title={c(EXTRA.compareTitle)} backLabel="Back" onBack={() => goBack(router)} />
       <div className="canvas-read px-4 pt-2 space-y-3">
         {!mounted ? null : !ids.length ? (
           <div className="plan-empty">

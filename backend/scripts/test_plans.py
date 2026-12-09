@@ -156,15 +156,68 @@ class FlagTests(unittest.TestCase):
 
 
 class ReadinessTests(Base):
-    def test_unverified_seller_cannot_sell_signed_sets(self):
-        self.profile()
+    def test_readiness_rules(self):
+        # concept: nothing needed; developed: a declared registration; permit/construction: verified.
+        for readiness in ("developed_design", "permit_set_signed", "construction_set"):
+            res = self.client.post("/plans", json={**FULL_PLAN, "readiness": readiness}, headers=auth("seller"))
+            self.assertEqual(res.status_code, 400, readiness)
+            self.assertIn("readiness_unverified", res.json()["detail"])
+        res = self.client.post("/designers/me/registrations", data={"body": "AQRB", "number": "A/77", "expires_on": FUTURE}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(self.client.get("/designers/me", headers=auth("seller")).json()["registration_level"], "declared")
+        res = self.client.post("/plans", json={**FULL_PLAN, "readiness": "developed_design"}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertFalse(res.json()["seller_verified"])
         for readiness in ("permit_set_signed", "construction_set"):
             res = self.client.post("/plans", json={**FULL_PLAN, "readiness": readiness}, headers=auth("seller"))
             self.assertEqual(res.status_code, 400, readiness)
-        res = self.client.post("/plans", json={**FULL_PLAN, "readiness": "developed_design"}, headers=auth("seller"))
-        self.assertEqual(res.status_code, 200, res.text)
         plan = self.published()
         self.assertTrue(self.client.get(f"/plans/{plan['id']}").json()["concept_label"])
+
+    def test_rejected_registration_does_not_count(self):
+        self.db.insert("designer_registrations", {"user_id": "seller", "body": "AQRB", "number": "A1", "expires_on": FUTURE, "status": "rejected", "submitted_at": "2026-01-01"})
+        res = self.client.post("/plans", json={**FULL_PLAN, "readiness": "developed_design"}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 400)
+
+
+class NoProfileTests(Base):
+    def test_anyone_can_post_and_publish_without_a_designer_profile(self):
+        self.db.people["seller"] = {"id": "seller", "full_name": "Juma Mmiliki", "phone": "+255711000111"}
+        plan = self.published()
+        res = self.client.post(f"/plans/{plan['id']}/status", json={"status": "paused"}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        res = self.client.post(f"/plans/{plan['id']}/publish", headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        public = self.client.get(f"/plans/{plan['id']}").json()
+        self.assertEqual(public["seller"]["name"], "Juma Mmiliki")
+        self.assertFalse(public["seller"]["has_profile"])
+        self.assertNotIn("phone", public["attributes"]["seller"])
+        res = self.client.post(f"/plans/{plan['id']}/inquiries", json={"channel": "call"}, headers=auth("buyer"))
+        self.assertEqual(res.json()["phone"], "+255711000111")
+        mine = self.client.get(f"/plans/{plan['id']}", headers=auth("seller")).json()
+        self.assertEqual(mine["attributes"]["seller"]["phone"], "+255711000111")
+
+    def test_plan_seller_identity_is_editable(self):
+        plan = self.draft(seller={"type": "owner", "name": "Familia Ally", "phone": "0712 345 678", "whatsapp": ""})
+        self.assertEqual(plan["attributes"]["seller"]["name"], "Familia Ally")
+        self.assertEqual(plan["attributes"]["seller"]["phone"], "0712345678")
+        res = self.client.patch(f"/plans/{plan['id']}", json={"seller": {"type": "owner", "name": "Ally & Sons", "phone": "0712345678"}}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["attributes"]["seller"]["name"], "Ally & Sons")
+
+    def test_directory_lists_only_opted_in_designers(self):
+        self.published()
+        self.assertEqual(self.client.get("/designers").json()["items"], [])
+        self.profile("other")
+        self.assertEqual([d["id"] for d in self.client.get("/designers").json()["items"]], ["other"])
+
+    def test_registration_without_profile_or_certificate_waits_for_admin(self):
+        res = self.client.post("/designers/me/registrations", data={"body": "ERB", "number": "E/9", "expires_on": FUTURE}, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        me = self.client.get("/designers/me", headers=auth("seller")).json()
+        self.assertIsNone(me["profile"])
+        self.assertEqual(me["registrations"][0]["status"], "pending")
+        self.assertFalse(me["verified"])
 
     def test_signed_set_needs_signers_and_valid_dates(self):
         self.profile()
@@ -234,9 +287,10 @@ class IsolationTests(Base):
         self.assertEqual(self.client.put("/designers/me", json=PROFILE).status_code, 401)
         self.assertEqual(self.client.post("/plan-requests", json={}).status_code, 401)
 
-    def test_creating_a_plan_needs_a_profile(self):
-        res = self.client.post("/plans", json=FULL_PLAN, headers=auth("nobody"))
-        self.assertEqual(res.status_code, 400)
+    def test_creating_a_plan_does_not_need_a_profile(self):
+        res = self.client.post("/plans", json=FULL_PLAN, headers=auth("seller"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["seller_id"], "seller")
 
     def test_declarations_stay_private(self):
         self.profile()

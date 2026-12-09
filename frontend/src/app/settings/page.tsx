@@ -13,6 +13,7 @@ import { useT } from "@/lib/i18n";
 import { haptic, hapticPref, setHapticPref } from "@/lib/motion";
 import BottomSheet from "@/components/BottomSheet";
 import { markNotifyPermit, notifyPermitSeen } from "@/lib/permit";
+import BackLink from "@/components/BackLink";
 
 const KEY = "jengo_profile_name";
 
@@ -60,9 +61,9 @@ export default function SettingsPage() {
     <main className="min-h-screen" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas-read flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <h1 className="page-title">{t("profile.tab.settings")}</h1>
         </div>
       </header>

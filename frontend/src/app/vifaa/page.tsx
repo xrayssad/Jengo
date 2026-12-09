@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ListingBrowse from "@/components/ListingBrowse";
 import { useT } from "@/lib/i18n";
 import { useListings } from "@/lib/useListings";
+import BackLink from "@/components/BackLink";
 
 export default function VifaaPage() {
   const t = useT();
@@ -14,9 +14,9 @@ export default function VifaaPage() {
     <main className="min-h-screen pb-4" style={{ backgroundColor: "var(--bg)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
             <ArrowLeft size={18} color="currentColor" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Building Materials</h1>
             <p className="page-note">Cement, steel, bricks, sand</p>

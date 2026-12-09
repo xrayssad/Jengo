@@ -7,6 +7,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { fetchTopSellers, getAuthUser, type TopSeller } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { TOP_SELLERS_ENABLED } from "@/lib/productFlags";
+import { goBack } from "@/lib/navigation";
 
 const SPANS = ["week", "month", "all"] as const;
 
@@ -52,7 +53,7 @@ export default function TopSellersPage() {
   return (
     <main className="min-h-screen pb-8" style={{ backgroundColor: "var(--paper)" }}>
       <header className="board-top">
-        <button type="button" className="soft-icon-btn" aria-label={t("back")} onClick={() => router.back()}>
+        <button type="button" className="soft-icon-btn" aria-label={t("back")} onClick={() => goBack(router)}>
           <ArrowLeft size={18} />
         </button>
         <h1>{t("sellers.title")}</h1>

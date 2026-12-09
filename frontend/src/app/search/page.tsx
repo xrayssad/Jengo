@@ -13,6 +13,7 @@ import { PLANS_ENABLED } from "@/lib/productFlags";
 import { looksLikePlanSearch } from "@/lib/plans/filters";
 import { POST_ENTRY } from "@/lib/plans/copy";
 import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
+import BackLink from "@/components/BackLink";
 
 const filters = [
   { id: "", label: "All" },
@@ -49,9 +50,9 @@ function SearchInner() {
       <header className="topbar">
         <div className="canvas px-5">
           <div className="flex items-center gap-3 mb-4">
-            <Link href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
+            <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
               <ArrowLeft size={18} strokeWidth={2.2} color="var(--ink)" />
-            </Link>
+            </BackLink>
             <h1 className="page-title">Search</h1>
           </div>
           <div className="search-field">

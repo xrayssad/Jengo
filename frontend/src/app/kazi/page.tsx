@@ -6,6 +6,7 @@ import Image from "next/image";
 import { ArrowLeft, Hammer, MapPin, Plus } from "lucide-react";
 import { fetchJobs, formatPrice, peekJobs, type Job } from "@/lib/api";
 import { ListingFeedSkeleton } from "@/components/Skeletons";
+import BackLink from "@/components/BackLink";
 
 function JobRow({ item, index }: { item: Job; index: number }) {
   const place = [item.location, item.city].filter(Boolean).join(", ");
@@ -71,9 +72,9 @@ export default function Page() {
     <main className="min-h-screen" style={{ backgroundColor: "var(--bg)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="currentColor" />
-          </Link>
+          </BackLink>
           <div className="flex-1 min-w-0">
             <h1 className="page-title">Construction Jobs</h1>
             <p className="page-note">Paint, tiles, ceiling, plumbing, electrical, repairs</p>

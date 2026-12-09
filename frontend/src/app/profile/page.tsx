@@ -20,6 +20,8 @@ import { readSaved } from "@/lib/social";
 import { fetchVerificationMe } from "@/lib/trust";
 import { readFit } from "@/lib/pricing";
 import { TOP_SELLERS_ENABLED } from "@/lib/productFlags";
+import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
+import { POST_ENTRY } from "@/lib/plans/copy";
 
 const ViewsChart = dynamic(() => import("@/components/ViewsChart"), { ssr: false });
 
@@ -226,6 +228,7 @@ export default function ProfilePage() {
           </div>
           <ChevronRight size={16} color="var(--mocha)" />
         </Link>
+        <RamaniLinkCard href="/designers/me" title={POST_ENTRY.promote} hint={POST_ENTRY.promoteHint} />
         <Link
           href="/weka-tangazo"
           className="btn-primary flex items-center justify-center gap-2 w-full py-3.5 rounded-full font-semibold text-sm"

@@ -10,6 +10,7 @@ import { type Listing } from "@/lib/api";
 import { readSaved, type SavedPost } from "@/lib/social";
 import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
 import { POST_ENTRY } from "@/lib/plans/copy";
+import BackLink from "@/components/BackLink";
 
 type SavedBlock =
   | { kind: "listings"; key: string; items: SavedPost[] }
@@ -72,9 +73,9 @@ export default function FavoritesPage() {
     <main className="min-h-screen" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Favorites</h1>
             <p className="page-note">Saved listings and reels</p>

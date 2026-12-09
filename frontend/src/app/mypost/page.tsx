@@ -16,6 +16,7 @@ import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
 import { POST_ENTRY } from "@/lib/plans/copy";
 import { readFit } from "@/lib/pricing";
 import { readIds } from "@/lib/mine";
+import BackLink from "@/components/BackLink";
 
 type Row =
   | { kind: "listing"; at: string; item: Listing }
@@ -216,9 +217,9 @@ export default function Page() {
       <main className="min-h-screen" style={{ backgroundColor: "var(--paper)" }}>
         <header className="topbar">
           <div className="canvas flex items-center gap-3 px-5">
-            <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+            <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
               <ArrowLeft size={18} color="var(--ink)" />
-            </Link>
+            </BackLink>
             <div className="min-w-0">
               <h1 className="page-title">My Posts</h1>
               <p className="page-note">Rooms, Airbnb, shop frames, materials and reels</p>

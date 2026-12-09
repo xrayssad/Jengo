@@ -142,11 +142,12 @@ export const LICENSES: Record<string, { label: Copy; note: Copy }> = {
 };
 
 export const SELLER_TYPES: Record<string, Copy> = {
-  architect: { sw: "Mbunifu majengo aliyesajiliwa", en: "Registered architect" },
-  design_firm: { sw: "Kampuni ya usanifu", en: "Design firm" },
-  draftsman: { sw: "Fundi mchoraji", en: "Draftsman / technician" },
-  structural_engineer: { sw: "Mhandisi wa miundo", en: "Structural engineer" },
-  quantity_surveyor: { sw: "Mkadiriaji majenzi (QS)", en: "Quantity surveyor" },
+  architect: { sw: "Mbunifu aliyesajiliwa", en: "Registered architect" },
+  design_firm: { sw: "Kampuni ya ubunifu", en: "Design firm" },
+  draftsman: { sw: "Mchoraji ramani", en: "Draftsman" },
+  structural_engineer: { sw: "Mhandisi", en: "Engineer" },
+  quantity_surveyor: { sw: "Mkadiriaji majenzi", en: "Quantity surveyor" },
+  owner: { sw: "Mmiliki wa ramani", en: "Plan owner" },
 };
 
 export const SERVICES: Record<string, Copy> = {
@@ -506,12 +507,9 @@ export const REQUEST_FLOW = {
 export const POST_ENTRY = {
   name: { sw: "Ramani", en: "House plans" },
   hint: { sw: "Uza ramani za nyumba au jitangaze kama mbunifu", en: "Sell house plans or advertise as a designer" },
-  sheetTitle: { sw: "Ramani: unataka kufanya nini?", en: "House plans: what would you like to do?" },
-  plan: { sw: "Weka ramani", en: "Post a plan" },
-  planHint: { sw: "Maelezo, sampuli, vifurushi na bei. Rasimu inahifadhiwa.", en: "Details, samples, packages and prices. Your draft is saved." },
-  profile: { sw: "Wasifu wa mbunifu", en: "Designer profile" },
-  profileHint: { sw: "Unda au hariri wasifu wako na usajili (hiari).", en: "Create or edit your profile and registration (optional)." },
   mine: { sw: "Ramani zangu", en: "My plans" },
+  promote: { sw: "Jitangaze kama mbunifu, hiari", en: "Advertise as a designer, optional" },
+  promoteHint: { sw: "Wasifu wako utaonekana kwenye orodha ya wabunifu", en: "Your profile appears in the designer directory" },
   mineHint: { sw: "Ramani, oda za wateja na wasifu wako wa mbunifu", en: "Your plans, customer orders and designer profile" },
   saved: { sw: "Ramani ulizohifadhi", en: "Saved house plans" },
   savedHint: { sw: "Ramani na wabunifu uliowahifadhi", en: "Plans and designers you saved" },

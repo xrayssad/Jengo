@@ -68,7 +68,20 @@ FORMATS = {"pdf", "dwg", "dxf", "model_3d", "images"}
 SHEET_SIZES = {"A0", "A1", "A2", "A3", "A4"}
 LICENSES = {"single_build", "unlimited_build", "study_set"}
 
-SELLER_TYPES = {"architect", "design_firm", "draftsman", "structural_engineer", "quantity_surveyor"}
+SELLER_TYPES = {"architect", "design_firm", "draftsman", "structural_engineer", "quantity_surveyor", "owner"}
+
+# What a seller needs before listing a plan at each readiness level. Conservative pending legal review
+# (frontend/docs/ramani-legal-review.md); mirrored in frontend/src/lib/plans/wizard.ts.
+#   none:     anyone signed in
+#   declared: a registration entered by the seller (pending or verified; not rejected or expired)
+#   verified: a registration an admin has verified
+PLAN_READINESS_RULES = {
+    "concept": "none",
+    "developed_design": "declared",
+    "permit_set_signed": "verified",
+    "construction_set": "verified",
+}
+REGISTRATION_LEVELS = ("none", "declared", "verified")
 SERVICES = {"custom_plans", "plan_adaptation", "permit_processing", "boq", "supervision", "visualization_3d"}
 BODIES = {"AQRB", "ERB", "OTHER"}
 REG_STATUSES = {"none", "pending", "verified", "rejected", "expired"}

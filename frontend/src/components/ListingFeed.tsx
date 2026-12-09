@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useListings } from "@/lib/useListings";
 import ListingBrowse from "./ListingBrowse";
+import BackLink from "@/components/BackLink";
 
 function asList(category: string | string[]) {
   const raw = Array.isArray(category) ? category : [category];
@@ -43,9 +43,9 @@ export default function ListingFeed({
     <main className="min-h-screen pb-4" style={{ backgroundColor: "var(--bg)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
             <ArrowLeft size={18} color="currentColor" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">{title}</h1>
             <p className="page-note">{subtitle}</p>

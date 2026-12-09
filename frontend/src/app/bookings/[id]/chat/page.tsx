@@ -6,6 +6,7 @@ import { ArrowLeft, Send } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import { ChatThreadSkeleton } from "@/components/Skeletons";
 import { fetchBookingMessages, sendBookingMessage, type ChatMessage } from "@/lib/api";
+import { goBack } from "@/lib/navigation";
 
 function Thread() {
   const params = useParams<{ id: string }>();
@@ -57,7 +58,7 @@ function Thread() {
     <main className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas-read flex items-center gap-3 px-5">
-          <button type="button" onClick={() => router.back()} className="soft-icon-btn shrink-0" aria-label="Back">
+          <button type="button" onClick={() => goBack(router)} className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
           </button>
           <div className="min-w-0">

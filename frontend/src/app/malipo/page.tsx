@@ -6,6 +6,7 @@ import { ArrowLeft, CreditCard } from "lucide-react";
 import { fetchListing, formatPrice } from "@/lib/api";
 import { readBookings, type SavedBooking } from "@/lib/mine";
 import { PaymentListSkeleton } from "@/components/Skeletons";
+import BackLink from "@/components/BackLink";
 
 type Row = SavedBooking & { price?: number; period?: string };
 
@@ -45,9 +46,9 @@ export default function MalipoPage() {
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--paper)" }}>
       <header className="topbar">
         <div className="canvas-read flex items-center gap-3 px-5">
-          <Link href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="var(--ink)" />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="page-title">Payments</h1>
             <p className="page-note">Your requests and prices. Money is not taken here yet.</p>

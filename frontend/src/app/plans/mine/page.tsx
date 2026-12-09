@@ -12,6 +12,8 @@ import { formatPrice, phoneTelHref, timeAgo } from "@/lib/api";
 import { deletePlan, fetchDashboard, fetchMyDesigner, fetchMyPlans, publishPlan, setPlanStatus, type MyDesigner, type Plan } from "@/lib/plans/api";
 import { EXTRA, ORDER, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
+import { POST_ENTRY } from "@/lib/plans/copy";
 
 const T = {
   title: { sw: "Ramani zangu", en: "My plans" },
@@ -73,17 +75,11 @@ export default function MyPlansPage() {
   return (
     <AuthGate>
       <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
-        <ScreenHeader title={c(T.title)} note={c(T.note)} backLabel="Back" onBack={() => router.push("/plans")} />
+        <ScreenHeader title={c(T.title)} note={c(T.note)} backLabel="Back" onBack={() => goBack(router)} />
         <div className="canvas-read px-4 pt-2 space-y-3">
-          {me && !me.profile ? (
-            <div className="wizard-banner">
-              <p>{c(T.noProfile)}</p>
-              <div><Link href="/designers/me" className="btn-primary px-4">{c(T.profile)}</Link></div>
-            </div>
-          ) : null}
           <div className="flex gap-2">
             <Link href="/plans/new" className="btn-primary flex-1 inline-flex items-center justify-center gap-2 py-3 text-sm"><Plus size={16} aria-hidden />{c(T.add)}</Link>
-            <Link href="/designers/me" className="btn-secondary inline-flex flex-none items-center justify-center whitespace-nowrap px-4 py-3 text-sm">{c(T.profile)}</Link>
+            <Link href="/designers/me" className="btn-secondary inline-flex flex-none items-center justify-center whitespace-nowrap px-4 py-3 text-sm">{me?.profile ? c(T.profile) : c(POST_ENTRY.promote)}</Link>
           </div>
 
           {totals ? (

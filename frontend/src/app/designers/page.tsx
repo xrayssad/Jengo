@@ -9,6 +9,7 @@ import { usePlansCopy } from "@/components/plans/usePlansCopy";
 import { fetchDesigners, type Designer } from "@/lib/plans/api";
 import { REGIONS, SELLER_TYPES, SERVICES, UI } from "@/lib/plans/copy";
 import "@/components/plans/plans.css";
+import BackLink from "@/components/BackLink";
 
 const TEXT = {
   note: { sw: "Wabunifu, wachoraji na wahandisi wanaojitangaza", en: "Architects, draftsmen and engineers" },
@@ -72,9 +73,9 @@ export default function DesignersPage() {
     <main className="min-h-screen pb-24" style={{ backgroundColor: "var(--bg)" }}>
       <header className="topbar">
         <div className="canvas flex items-center gap-3 px-4">
-          <Link href="/plans" className="soft-icon-btn shrink-0" aria-label="Back">
+          <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label="Back">
             <ArrowLeft size={18} color="currentColor" />
-          </Link>
+          </BackLink>
           <div className="flex-1 min-w-0">
             <h1 className="page-title">{c(UI.designers)}</h1>
             <p className="page-note">{c(TEXT.note)}</p>

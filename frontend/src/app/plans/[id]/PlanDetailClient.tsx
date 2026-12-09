@@ -40,6 +40,8 @@ import { VIEW_DWELL_MS } from "@/lib/productFlags";
 import { afterSheet } from "@/lib/plans/afterSheet";
 import { MATERIALS_NOTE_KEY, materialsNote, readCompare, toggleCompare, whatsappShare, writeCompare } from "@/lib/plans/orders";
 import "@/components/plans/plans.css";
+import { goBack } from "@/lib/navigation";
+import { POST_ENTRY } from "@/lib/plans/copy";
 
 const FACT = {
   bedrooms: { sw: "Vyumba vya kulala", en: "Bedrooms" },
@@ -127,10 +129,7 @@ export default function PlanDetailClient({ id }: { id: string }) {
     return () => window.clearTimeout(timer);
   }, [plan]);
 
-  const back = () => {
-    if (window.history.length > 1) router.back();
-    else router.push("/plans");
-  };
+  const back = () => goBack(router);
 
   if (loading) {
     return (
@@ -262,6 +261,8 @@ export default function PlanDetailClient({ id }: { id: string }) {
               <ShieldCheck size={13} aria-hidden />
               {c(VERIFIED_MARK)}
             </span>
+          ) : plan.readiness !== "concept" ? (
+            <span className="plan-badge">{c({ sw: "Usajili haujahakikiwa", en: "Registration not verified" })}</span>
           ) : null}
         </div>
         <h1 className="detail-title plan-title">{plan.title}</h1>
@@ -440,7 +441,9 @@ export default function PlanDetailClient({ id }: { id: string }) {
         <FitChecker plan={plan} />
 
         {seller ? (
-          <Link href={`/designers/${seller.id}`} className="seller-card plan-seller">
+          seller.has_profile === false ? (
+            // Posted without the optional designer profile: show the seller identity, no profile link.
+            <div className="seller-card plan-seller">
             <span className="plan-avatar" aria-hidden>
               {seller.logo_url ? <img src={seller.logo_url} alt="" loading="lazy" /> : (seller.name || "?").slice(0, 1)}
             </span>
@@ -453,8 +456,24 @@ export default function PlanDetailClient({ id }: { id: string }) {
                 {[c(SELLER_TYPES[seller.seller_type]), seller.verified ? c(VERIFIED_MARK) : "", seller.response === "within_hour" ? c(UI.responseHour) : seller.response === "within_day" ? c(UI.responseDay) : ""].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="plan-fine">{c(FACT.profile)}</span>
-          </Link>
+            </div>
+          ) : (
+            <Link href={`/designers/${seller.id}`} className="seller-card plan-seller">
+            <span className="plan-avatar" aria-hidden>
+              {seller.logo_url ? <img src={seller.logo_url} alt="" loading="lazy" /> : (seller.name || "?").slice(0, 1)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="plan-seller-name">
+                {seller.firm_name || seller.name}
+                {seller.blue_tick ? <VerifiedBadge size="sm" /> : null}
+              </span>
+              <span className="plan-fine block">
+                {[c(SELLER_TYPES[seller.seller_type]), seller.verified ? c(VERIFIED_MARK) : "", seller.response === "within_hour" ? c(UI.responseHour) : seller.response === "within_day" ? c(UI.responseDay) : ""].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+              <span className="plan-fine">{c(FACT.profile)}</span>
+            </Link>
+          )
         ) : null}
 
         {plan.status === "published" ? <ReviewList planId={plan.id} /> : null}
@@ -488,10 +507,15 @@ export default function PlanDetailClient({ id }: { id: string }) {
 
         <div className="plan-report-row">
           {plan.is_owner ? (
-            <Link href={`/plans/new?id=${plan.id}`} className="plan-link-btn">
-              <Pencil size={14} aria-hidden />
-              {c(FACT.edit)}
-            </Link>
+            <>
+              <Link href={`/plans/new?id=${plan.id}`} className="plan-link-btn">
+                <Pencil size={14} aria-hidden />
+                {c(FACT.edit)}
+              </Link>
+              {seller?.has_profile === false ? (
+                <Link href="/designers/me" className="plan-link-btn">{c(POST_ENTRY.promote)}</Link>
+              ) : null}
+            </>
           ) : (
             <ReportSheet targetType="plan" targetId={plan.id} />
           )}

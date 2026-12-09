@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import Link from "next/link";
 import { fetchListings, type Listing } from "@/lib/api";
 import ListingBrowse from "@/components/ListingBrowse";
 import { useT } from "@/lib/i18n";
+import BackLink from "@/components/BackLink";
 
 type Props = {
   title: string;
@@ -71,9 +71,9 @@ export default function CategoryListings({
       <header className="topbar">
         <div className="canvas px-4">
           <div className="flex items-center gap-3">
-            <Link href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
+            <BackLink href="/home" className="soft-icon-btn shrink-0" aria-label={t("back")}>
               <ArrowLeft size={18} strokeWidth={2.2} color="currentColor" />
-            </Link>
+            </BackLink>
             <div className="min-w-0">
               <h1 className="page-title flex items-center gap-2">
                 <Icon size={18} strokeWidth={1.8} aria-hidden />

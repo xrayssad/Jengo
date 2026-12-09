@@ -51,6 +51,8 @@ export type PlanDraft = {
     surveyor_reg: string;
   };
   packages: Package[];
+  /** Who sells this plan. Defaults from the account; a designer profile is optional. */
+  seller: { type: string; name: string; phone: string; whatsapp: string };
   services: { adaptation: Service; modification: Service };
   declarations: { author: boolean; not_copied: boolean; no_third_party: boolean; terms: boolean; copyright_reg: string };
 };
@@ -59,6 +61,23 @@ export const WIZARD_STEPS = ["seller", "details", "media", "packages", "declarat
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 export const SIGNED = new Set(["permit_set_signed", "construction_set"]);
+
+export type RegistrationLevel = "none" | "declared" | "verified";
+const LEVELS: RegistrationLevel[] = ["none", "declared", "verified"];
+
+/** Mirrors PLAN_READINESS_RULES in backend/app/plans/config.py. Conservative pending legal review. */
+export const PLAN_READINESS_RULES: Record<PlanDraft["readiness"], RegistrationLevel> = {
+  concept: "none",
+  developed_design: "declared",
+  permit_set_signed: "verified",
+  construction_set: "verified",
+};
+
+export function readinessAllowed(readiness: PlanDraft["readiness"], level: RegistrationLevel) {
+  return LEVELS.indexOf(level) >= LEVELS.indexOf(PLAN_READINESS_RULES[readiness] || "verified");
+}
+
+export type WizardCtx = { level: RegistrationLevel; hasCover: boolean; today?: string };
 
 export function emptyPackage(): Package {
   return { name: "", price: "", license: "single_build", formats: ["pdf"], modifications: false, revisions: "1", delivery_days: "2" };
@@ -97,6 +116,7 @@ export function emptyDraft(): PlanDraft {
     packages: [emptyPackage()],
     services: { adaptation: { offered: false, price_from: "", quote: false }, modification: { offered: false, price_from: "", quote: false } },
     declarations: { author: false, not_copied: false, no_third_party: false, terms: false, copyright_reg: "" },
+    seller: { type: "", name: "", phone: "", whatsapp: "" },
   };
 }
 
@@ -108,12 +128,11 @@ function n(value: string): number | null {
 }
 
 /** Field errors for one step. Keys match the server's problem names where they overlap. */
-export function stepErrors(step: WizardStep, draft: PlanDraft, ctx: { verified: boolean; hasCover: boolean; hasProfile: boolean; today?: string }): string[] {
+export function stepErrors(step: WizardStep, draft: PlanDraft, ctx: WizardCtx): string[] {
   const out: string[] = [];
   const today = ctx.today || new Date().toISOString().slice(0, 10);
   if (step === "seller") {
-    if (!ctx.hasProfile) out.push("profile");
-    if (SIGNED.has(draft.readiness) && !ctx.verified) out.push("readiness_unverified");
+    if (!readinessAllowed(draft.readiness, ctx.level)) out.push("readiness_unverified");
   }
   if (step === "details") {
     if (draft.title.trim().length < 5) out.push("title");
@@ -200,6 +219,7 @@ export function toPayload(draft: PlanDraft): Record<string, unknown> {
     scale: draft.scale.trim(),
     metric: true,
     signers: SIGNED.has(draft.readiness) ? draft.signers : {},
+    seller: draft.seller,
     // Drafts are saved between steps; a package the seller has not finished stays on the device until it is complete.
     packages: draft.packages.filter((pkg) => pkg.name.trim() && (n(pkg.price) ?? 0) > 0 && pkg.license).map((pkg) => ({
       name: pkg.name.trim(),
@@ -289,6 +309,7 @@ export function fromPlan(plan: ServerPlan): PlanDraft {
         }))
       : base.packages,
     services: { adaptation: service(services.adaptation), modification: service(services.modification) },
+    seller: { ...base.seller, ...((attrs.seller as Record<string, string>) || {}) },
     declarations: {
       author: declarations.author === true,
       not_copied: declarations.not_copied === true,
@@ -300,7 +321,7 @@ export function fromPlan(plan: ServerPlan): PlanDraft {
 }
 
 /** Step that first fails, so "Publish" can jump the seller straight to it. */
-export function firstBadStep(draft: PlanDraft, ctx: { verified: boolean; hasCover: boolean; hasProfile: boolean; today?: string }): WizardStep | null {
+export function firstBadStep(draft: PlanDraft, ctx: WizardCtx): WizardStep | null {
   for (const step of WIZARD_STEPS) {
     if (step === "review") continue;
     if (stepErrors(step, draft, ctx).length) return step;

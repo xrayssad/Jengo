@@ -68,7 +68,7 @@ test("plan search words", () => {
   assert.equal(looksLikePlanSearch("ra"), false);
 });
 
-const ctx = { verified: false, hasCover: true, hasProfile: true, today: "2026-12-09" };
+const ctx = { level: "none" as const, hasCover: true, today: "2026-12-09" };
 
 function complete() {
   const draft = emptyDraft();
@@ -94,21 +94,31 @@ test("wizard: a complete concept draft passes every step", () => {
   assert.equal(firstBadStep(draft, ctx), null);
 });
 
-test("wizard: unverified sellers cannot pick signed readiness", () => {
-  const draft = { ...complete(), readiness: "permit_set_signed" as const };
-  assert.ok(stepErrors("seller", draft, ctx).includes("readiness_unverified"));
-  assert.ok(stepErrors("seller", { ...complete(), readiness: "construction_set" as const }, ctx).includes("readiness_unverified"));
-  assert.ok(!stepErrors("seller", { ...complete(), readiness: "developed_design" as const }, ctx).includes("readiness_unverified"));
-  assert.deepEqual(stepErrors("seller", draft, { ...ctx, verified: true }), []);
+test("wizard: readiness follows PLAN_READINESS_RULES", () => {
+  const at = (readiness: string, level: "none" | "declared" | "verified") =>
+    stepErrors("seller", { ...complete(), readiness: readiness as never }, { ...ctx, level }).includes("readiness_unverified");
+  assert.equal(at("concept", "none"), false);
+  assert.equal(at("developed_design", "none"), true);
+  assert.equal(at("developed_design", "declared"), false);
+  assert.equal(at("permit_set_signed", "declared"), true);
+  assert.equal(at("construction_set", "declared"), true);
+  assert.equal(at("permit_set_signed", "verified"), false);
+});
+
+test("wizard: the seller step needs no designer profile and carries the seller identity", () => {
+  const draft = { ...complete(), seller: { type: "owner", name: "Familia Ally", phone: "0712345678", whatsapp: "" } };
+  assert.deepEqual(stepErrors("seller", draft, ctx), []);
+  assert.equal((toPayload(draft) as { seller: { name: string } }).seller.name, "Familia Ally");
+  assert.equal(fromPlan({ ...toPayload(draft), attributes: { seller: draft.seller } } as never).seller.type, "owner");
 });
 
 test("wizard: signed sets need signers with a valid date", () => {
   const draft = { ...complete(), readiness: "permit_set_signed" as const };
-  const errors = stepErrors("packages", draft, { ...ctx, verified: true });
+  const errors = stepErrors("packages", draft, { ...ctx, level: "verified" as const });
   assert.ok(errors.includes("signers.architect_aqrb"));
   assert.ok(errors.includes("signers.engineer_erb"));
   draft.signers = { ...draft.signers, architect_name: "A", architect_aqrb: "1", architect_valid_until: "2020-01-01", engineer_name: "B", engineer_erb: "2" };
-  assert.deepEqual(stepErrors("packages", draft, { ...ctx, verified: true }), ["signers.architect_expired"]);
+  assert.deepEqual(stepErrors("packages", draft, { ...ctx, level: "verified" as const }), ["signers.architect_expired"]);
 });
 
 test("wizard: details, packages, declarations and cover are checked", () => {

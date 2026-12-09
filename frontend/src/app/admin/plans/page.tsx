@@ -149,7 +149,7 @@ function Desk() {
             <p className="text-lg font-semibold">{open.reg.designer_name || open.reg.holder_name}</p>
             <p className="text-sm">{open.reg.body === "OTHER" ? open.reg.body_other : open.reg.body} · {open.reg.number} · {open.reg.expires_on}</p>
             {open.reg.holder_name ? <p className="text-sm">{open.reg.holder_name}</p> : null}
-            {open.url ? <a className="plan-link-btn" href={open.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden />{c(T.doc)}</a> : open.scan && open.scan !== "clean" ? <p className="plan-fine">{c(T.docChecking)}</p> : null}
+            {open.url ? <a className="plan-link-btn" href={open.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden />{c(T.doc)}</a> : open.scan && open.scan !== "clean" ? <p className="plan-fine">{c(T.docChecking)}</p> : <p className="plan-fine">{c({ sw: "Hakuna cheti kilichotumwa. Hakiki namba kwenye rejista ya AQRB/ERB kabla ya kuthibitisha.", en: "No certificate was sent. Check the number in the AQRB/ERB register before verifying." })}</p>}
             <p className="wizard-tip">{c(T.check)}</p>
             {open.reg.status === "pending" ? (
               <>
