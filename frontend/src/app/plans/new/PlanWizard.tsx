@@ -213,10 +213,11 @@ export default function PlanWizard() {
     fetchMyDesigner()
       .then((res) => {
         setMe(res);
-        // A new plan starts with the account's seller identity; the seller can edit it.
+        // A new plan starts with the account's phone numbers; the name field starts empty
+        // (left empty, buyers see the account name).
         if (!params?.get("id") && res.account) {
           const account = res.account;
-          setDraft((cur) => (cur.seller.name || cur.seller.phone ? cur : { ...cur, seller: { ...account } }));
+          setDraft((cur) => (cur.seller.name || cur.seller.phone ? cur : { ...cur, seller: { ...account, name: "" } }));
         }
       })
       .catch(() => setMe({ profile: null, registrations: [], verified: false, registration_level: "none" }));
@@ -475,7 +476,7 @@ export default function PlanWizard() {
                 </div>
                 <label className="wizard-field">
                   <span className="wizard-label">{c(T.sellerName)}</span>
-                  <input className="wizard-input" value={draft.seller.name} maxLength={80} autoComplete="name" onChange={(e) => setSeller({ name: e.target.value })} />
+                  <input className="wizard-input" value={draft.seller.name} placeholder={me?.account?.name || ""} maxLength={80} autoComplete="name" onChange={(e) => setSeller({ name: e.target.value })} />
                 </label>
                 <div className="wizard-row">
                   <label className="wizard-field">

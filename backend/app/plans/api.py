@@ -424,7 +424,8 @@ def create_plan(request: Request, payload: dict = Body(default={}), user=Depends
         raise HTTPException(status_code=400, detail=READINESS_LOCKED)
     given = clean["attributes"].get("seller") or {}
     defaults = _account_seller(user.id)
-    clean["attributes"]["seller"] = {key: given.get(key) or defaults.get(key, "") for key in ("type", "name", "phone", "whatsapp")}
+    # The name is never copied from the account: left empty, buyers see the account name.
+    clean["attributes"]["seller"] = {key: given.get(key) or ("" if key == "name" else defaults.get(key, "")) for key in ("type", "name", "phone", "whatsapp")}
     plan_id = str(uuid.uuid4())
     row = {
         **_plan_row(clean),

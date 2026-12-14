@@ -190,6 +190,7 @@ class NoProfileTests(Base):
         self.assertEqual(res.status_code, 200, res.text)
         public = self.client.get(f"/plans/{plan['id']}").json()
         self.assertEqual(public["seller"]["name"], "Juma Mmiliki")
+        self.assertEqual(public["attributes"]["seller"]["name"], "")
         self.assertFalse(public["seller"]["has_profile"])
         self.assertNotIn("phone", public["attributes"]["seller"])
         res = self.client.post(f"/plans/{plan['id']}/inquiries", json={"channel": "call"}, headers=auth("buyer"))

@@ -24,7 +24,7 @@ test.describe("Ramani posting without a designer profile", () => {
     await expect(levels.nth(1)).toContainText(/registration number|namba ya usajili/i);
     await expect(levels.nth(2)).toContainText(/verified by an admin|uliohakikiwa na admin/i);
     await expect(page.getByRole("button", { name: /^(Next|Endelea)$/ })).toBeEnabled();
-    await expect(field(page, /Name shown on the plan|Jina litakaloonekana/).locator("input")).toHaveValue("Neema Mteja");
+    await expect(field(page, /Name shown on the plan|Jina litakaloonekana/).locator("input")).toHaveValue("");
   });
 
   test("a user without a profile posts and publishes a concept plan", async ({ page }) => {
