@@ -55,6 +55,8 @@ class AdminSqlTest(unittest.TestCase):
         cls.hole = cls.run_as("anon", "update public.profiles set role = 'admin' returning role")
         with open(os.path.join(HERE, "admin_setup.sql")) as handle:
             sql = handle.read()
+        with open(os.path.join(HERE, "reports_desk.sql")) as handle:
+            sql += handle.read()
         with cls.conn.cursor() as cur:
             cur.execute("update public.profiles set role = 'user'")
             cur.execute(sql)
@@ -88,6 +90,8 @@ class AdminSqlTest(unittest.TestCase):
         rows = self.run_as("service_role", "select username, role, is_verified, status from public.profiles")
         self.assertEqual(rows, [("mtu", "user", False, None)])
         self.run_as("service_role", f"insert into public.verification_requests (user_id, type, legal_name, doc_type) values ('{self.user}', 'individual', 'Mtu', 'nida') returning id")
+        found = self.run_as("service_role", "insert into public.reports (target_type, target_id, reason_code) values ('listing', 'x', 'scam') returning status")
+        self.assertEqual(found, [("open",)])
         self.run_as("service_role", "select public.record_listing_view(gen_random_uuid(), 'x', 30)")
 
     def test_no_blanket_policies_and_new_tables_start_closed(self):

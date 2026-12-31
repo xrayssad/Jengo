@@ -1063,9 +1063,11 @@ def create_report(body: ReportIn, user=Depends(current_user)):
         raise HTTPException(status_code=503, detail="Reports are not ready")
     if target == "listing":
         try:
-            found = db().table("reports").select("id").eq("target_type", "listing").eq("target_id", ident).execute()
-            if len(found.data or []) >= 3:
-                db().table("listings").update({"status": "hidden"}).eq("id", ident).execute()
+            from app.reports import HELD, reporters
+
+            found = db().table("reports").select("reporter_id").eq("status", "open").eq("target_type", "listing").eq("target_id", ident).execute()
+            if reporters(found.data or []) >= 3:
+                db().table("listings").update({"status": HELD}).eq("id", ident).execute()
         except Exception:
             pass
     return {"ok": True}

@@ -97,6 +97,9 @@ def confirm_availability(listing_id: str, body: AvailabilityIn, user=Depends(cur
     row = _listing(listing_id)
     if str(row.get("owner_id") or "") != user.id:
         raise HTTPException(status_code=403, detail="Only the owner can update availability")
+    from app.reports import refuse_if_held
+
+    refuse_if_held(row)
     status = body.status if body.status in {"active", "rented", "sold", "paused"} else ""
     if not status:
         raise HTTPException(status_code=400, detail="Invalid status")

@@ -168,3 +168,29 @@ export async function grantBadge(userId: string, body: { note: string; verified_
 export async function revokeBadge(userId: string, body: { note: string; reason: string }) {
   return apiSend(`/admin/users/${userId}/revoke-badge`, { method: "POST", body: JSON.stringify(body) });
 }
+
+export type ReportAction = "dismiss" | "hide" | "restore" | "suspend";
+
+export type ReportGroup = {
+  target_type: "listing" | "profile";
+  target_id: string;
+  target: {
+    title?: string | null;
+    status: string;
+    owner?: { id: string; username?: string | null; full_name?: string | null; status: string; is_admin: boolean } | null;
+  } | null;
+  people: number;
+  reasons: Record<string, number>;
+  latest_at?: string | null;
+  resolution?: ReportAction | null;
+  resolution_note?: string | null;
+  reports: { id: string; reason_code: string; note?: string | null; created_at?: string | null; reporter?: string | null }[];
+};
+
+export async function fetchReports(status: "open" | "resolved") {
+  return apiSend<{ items: ReportGroup[] }>(`/admin/reports?status=${status}`);
+}
+
+export async function resolveReports(body: { target_type: string; target_id: string; action: ReportAction; note: string }) {
+  return apiSend<{ ok: boolean; closed: number }>("/admin/reports/resolve", { method: "POST", body: JSON.stringify(body) });
+}

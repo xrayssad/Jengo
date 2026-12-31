@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Uploa
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app import cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, social, trust
+from app import cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, reports, social, trust
 from app.plans import api as plans_api
 from app.plans import orders as plans_orders
 from app.plans import reviews as plans_reviews
@@ -1236,7 +1236,9 @@ def admin_set_listing(listing_id: str, body: ListingStatusIn, user=Depends(curre
     require_admin(user)
     if body.status not in {"active", "hidden"}:
         raise HTTPException(status_code=400, detail="Invalid status")
-    res = db().table("listings").update({"status": body.status}).eq("id", listing_id).execute()
+    # An admin's hide is a hold: the owner cannot lift it (see app/reports.py).
+    status = reports.HELD if body.status == "hidden" else "active"
+    res = db().table("listings").update({"status": status}).eq("id", listing_id).execute()
     rows = res.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -1261,6 +1263,7 @@ def admin_set_user(user_id: str, body: UserStatusIn, user=Depends(current_user))
 
 
 app.include_router(trust.router)
+app.include_router(reports.router)
 app.include_router(fit.router)
 # Reviews first: its fixed paths (/plan-requests/engaged, /plan-orders/{id}/review) must win
 # over the generic /plan-requests/{id} and /plan-orders/{id}/{action}.
@@ -1466,7 +1469,7 @@ def set_listing_status(listing_id: str, body: ListingStatusIn, user=Depends(curr
 
 
 def _owned_listing(listing_id: str, user):
-    cur = db().table("listings").select("id,owner_id").eq("id", listing_id).limit(1).execute()
+    cur = db().table("listings").select("id,owner_id,status").eq("id", listing_id).limit(1).execute()
     rows = cur.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -1479,7 +1482,7 @@ def _owned_listing(listing_id: str, user):
 def owner_set_listing_status(listing_id: str, body: ListingStatusIn, user=Depends(current_user)):
     if body.status not in {"active", "hidden"}:
         raise HTTPException(status_code=400, detail="Invalid status")
-    _owned_listing(listing_id, user)
+    reports.refuse_if_held(_owned_listing(listing_id, user))
     res = db().table("listings").update({"status": body.status}).eq("id", listing_id).execute()
     rows = res.data or []
     if not rows:

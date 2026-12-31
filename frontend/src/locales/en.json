@@ -669,7 +669,7 @@
   "settings.logout": "Log out",
   "status.active": "Active",
   "status.hidden": "Paused",
-  "status.rejected": "Rejected",
+  "status.rejected": "Hidden by Jengo",
   "auth.forgot": "Forgot password?",
   "auth.recover": "Recover",
   "auth.recoverTitle": "Recover your password",

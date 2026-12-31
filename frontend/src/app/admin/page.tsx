@@ -32,8 +32,10 @@ const LISTING_STATUS: Record<string, string> = {
   active: "Live",
   hidden: "Hidden",
   pending: "Live",
-  rejected: "Rejected",
+  rejected: "Hidden by admin",
 };
+
+const isHidden = (item: Listing) => item.status === "hidden" || item.status === "rejected";
 
 const BOOKING_STATUS: Record<string, string> = {
   pending: "Pending",
@@ -120,10 +122,10 @@ function AdminDesk() {
     act(
       item.id,
       async () => {
-        const next = await setAdminListingStatus(item.id, item.status === "hidden" ? "active" : "hidden");
+        const next = await setAdminListingStatus(item.id, isHidden(item) ? "active" : "hidden");
         setListings((cur) => cur.map((row) => (row.id === item.id ? next : row)));
       },
-      item.status === "hidden" ? "Listing is back on Discover." : "Listing hidden from Discover.",
+      isHidden(item) ? "Listing is back on Discover." : "Listing hidden from Discover.",
     );
 
   const toggleUser = (row: AdminUser) =>
@@ -144,9 +146,12 @@ function AdminDesk() {
             <h1 className="page-title">Desk</h1>
             <p className="page-note">Users, listings, requests</p>
           </div>
-          <div className="flex items-center gap-4 pb-0.5">
+          <div className="flex flex-wrap justify-end items-center gap-x-4 gap-y-1 pb-0.5">
             <Link href="/admin/verification" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
               Verification
+            </Link>
+            <Link href="/admin/reports" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
+              Reports
             </Link>
             {PLANS_ENABLED ? (
               <Link href="/admin/plans" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
@@ -294,7 +299,7 @@ function AdminDesk() {
                               onClick={() => hideListing(item)}
                               className="font-semibold underline-offset-2 hover:underline disabled:opacity-60"
                             >
-                              {item.status === "hidden" ? "Restore" : "Hide"}
+                              {isHidden(item) ? "Restore" : "Hide"}
                             </button>
                           </td>
                         </tr>
