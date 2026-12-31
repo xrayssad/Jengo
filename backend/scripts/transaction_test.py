@@ -14,23 +14,33 @@ API = os.getenv("TEST_API_URL", "http://127.0.0.1:8000")
 URL = os.environ["SUPABASE_URL"]
 SERVICE = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 
+
+
+def _password(name: str) -> str:
+    """Test passwords come from the environment. This repository is public."""
+    value = os.getenv(name, "")
+    if len(value) < 12:
+        raise SystemExit(f"Set {name} (12 characters or more) before running this test")
+    return value
+
+
 SELLER = {
     "email": "seller@jengo.app",
-    "password": "TestSeller#2026",
+    "password": _password("TEST_SELLER_PASSWORD"),
     "username": "jengo_seller",
     "full_name": "Jengo Seller",
     "role": "user",
 }
 BUYER = {
     "email": "buyer@jengo.app",
-    "password": "TestBuyer#2026",
+    "password": _password("TEST_BUYER_PASSWORD"),
     "username": "jengo_buyer",
     "full_name": "Jengo Buyer",
     "role": "user",
 }
 ADMIN = {
     "email": "admin@jengo.app",
-    "password": "TestAdmin#2026",
+    "password": _password("TEST_ADMIN_PASSWORD"),
     "username": "jengo_admin",
     "full_name": "Jengo Admin",
     "role": "admin",
@@ -258,16 +268,16 @@ def write_report(results):
     lines = [
         "# Test accounts",
         "",
-        "Do not put the service role key in this file.",
+        "Do not put passwords or keys in this file. The repository is public.",
         "",
         "## Accounts",
         "",
-        "| Role | Email | Password | Username | Full name | Admin |",
-        "| --- | --- | --- | --- | --- | --- |",
-        "| Seller | seller@jengo.app | TestSeller#2026 | jengo_seller | Jengo Seller | false |",
-        "| Buyer | buyer@jengo.app | TestBuyer#2026 | jengo_buyer | Jengo Buyer | false |",
+        "| Role | Email | Username | Full name | Admin |",
+        "| --- | --- | --- | --- | --- |",
+        "| Seller | seller@jengo.app | jengo_seller | Jengo Seller | false |",
+        "| Buyer | buyer@jengo.app | jengo_buyer | Jengo Buyer | false |",
         "",
-        "An extra admin account `admin@jengo.app` / `TestAdmin#2026` / `jengo_admin` was created only so step 2 can publish through the real admin API. Seller and buyer stay non-admin.",
+        "An extra admin account `admin@jengo.app` / `jengo_admin` was created only so step 2 can publish through the real admin API. Seller and buyer stay non-admin.",
         "",
         "## Transaction path",
         "",

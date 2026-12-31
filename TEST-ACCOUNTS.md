@@ -1,15 +1,15 @@
 # Test accounts
 
-Do not put the service role key in this file.
+Do not put passwords or keys in this file. The repository is public.
 
 ## Accounts
 
-| Role | Email | Password | Username | Full name | Admin |
-| --- | --- | --- | --- | --- | --- |
-| Seller | seller@jengo.app | TestSeller#2026 | jengo_seller | Jengo Seller | false |
-| Buyer | buyer@jengo.app | TestBuyer#2026 | jengo_buyer | Jengo Buyer | false |
+| Role | Email | Username | Full name | Admin |
+| --- | --- | --- | --- | --- |
+| Seller | seller@jengo.app | jengo_seller | Jengo Seller | false |
+| Buyer | buyer@jengo.app | jengo_buyer | Jengo Buyer | false |
 
-An extra admin account `admin@jengo.app` / `TestAdmin#2026` / `jengo_admin` was created only so step 2 can publish through the real admin API. Seller and buyer stay non-admin.
+An extra admin account `admin@jengo.app` / `jengo_admin` was created only so step 2 can publish through the real admin API. Seller and buyer stay non-admin.
 
 ## Transaction path
 
