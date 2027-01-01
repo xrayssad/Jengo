@@ -19,6 +19,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
+from app import admin_inbox
 from app.face_check import compare_faces
 from app.security import (
     account_status,
@@ -796,6 +797,7 @@ def create_verification(body: VerificationIn, user=Depends(current_user)):
         _store_face_check(str(saved.get("id") or ""), selfie, front, doc)
     if flagged:
         raise HTTPException(status_code=400, detail="We could not verify this document. Contact support if this is yours.")
+    admin_inbox.ping()
     fresh = profile_of(user.id) or profile
     return _public_request(saved, fresh)
 
@@ -944,6 +946,7 @@ def verification_decision(request_id: str, body: DecisionIn, user=Depends(_admin
             },
         )
     _audit(owner, action, request_id, actor=user.id, note=note, reason_code="" if action == "approve" else reason)
+    admin_inbox.ping()
     return {"ok": True, "status": patch["status"]}
 
 
@@ -1061,6 +1064,7 @@ def create_report(body: ReportIn, user=Depends(current_user)):
         ).execute()
     except Exception:
         raise HTTPException(status_code=503, detail="Reports are not ready")
+    admin_inbox.ping()
     if target == "listing":
         try:
             from app.reports import HELD, reporters

@@ -22,6 +22,20 @@ self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
 });
 
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.href) || "/", self.location.origin);
+  if (!sameOrigin(url)) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (tabs) => {
+      const tab = tabs[0];
+      if (!tab) return self.clients.openWindow(url.href);
+      await tab.focus();
+      return tab.navigate(url.href).catch(() => self.clients.openWindow(url.href));
+    }),
+  );
+});
+
 function sameOrigin(url) {
   return url.origin === self.location.origin;
 }

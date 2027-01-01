@@ -314,6 +314,15 @@ class MemoryFiles(Files):
 # ---------------------------------------------------------------- supabase
 
 
+ADMIN_QUEUES = {"designer_registrations", "plan_reports", "plan_files", "plan_request_files"}
+
+
+def _tell_admins() -> None:
+    from app import admin_inbox
+
+    admin_inbox.ping()
+
+
 class SupabaseStore(Store):
     def _db(self):
         from app.security import db
@@ -344,11 +353,15 @@ class SupabaseStore(Store):
     def insert(self, table, row):
         res = self._db().table(table).insert(row).execute()
         rows = res.data or []
+        if table in ADMIN_QUEUES:
+            _tell_admins()
         return rows[0] if rows else row
 
     def update(self, table, row_id, patch):
         res = self._db().table(table).update(patch).eq("id", row_id).execute()
         rows = res.data or []
+        if table in ADMIN_QUEUES:
+            _tell_admins()
         return rows[0] if rows else None
 
     def delete(self, table, eq):
@@ -392,6 +405,8 @@ class SupabaseStore(Store):
     def transition(self, table, row_id, from_statuses, patch):
         res = self._db().table(table).update(patch).eq("id", row_id).in_("status", sorted(from_statuses)).execute()
         rows = res.data or []
+        if rows and table == "plan_orders" and "disputed" in {*from_statuses, patch.get("status")}:
+            _tell_admins()
         return rows[0] if rows else None
 
     def throttle(self, key, limit, seconds):

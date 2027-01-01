@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Uploa
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app import cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, reports, social, trust
+from app import admin_inbox, cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, reports, social, trust
 from app.plans import api as plans_api
 from app.plans import orders as plans_orders
 from app.plans import reviews as plans_reviews
@@ -1264,6 +1264,7 @@ def admin_set_user(user_id: str, body: UserStatusIn, user=Depends(current_user))
 
 app.include_router(trust.router)
 app.include_router(reports.router)
+app.include_router(admin_inbox.router)
 app.include_router(fit.router)
 # Reviews first: its fixed paths (/plan-requests/engaged, /plan-orders/{id}/review) must win
 # over the generic /plan-requests/{id} and /plan-orders/{id}/{action}.

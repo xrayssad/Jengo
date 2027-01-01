@@ -53,6 +53,26 @@ test("an admin reviews and closes a report with a note", async ({ page }) => {
   expect(sent).toEqual([{ target_type: "listing", target_id: "l1", action: "restore", note: "Nimepiga simu, ni halali" }]);
 });
 
+test("new work raises the badge and a notice, without a reload", async ({ page }) => {
+  await mock(page);
+  let reports = 1;
+  await page.route(/\/admin\/(inbox|stats)/, (route) => route.fulfill({
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    json: route.request().url().includes("stats") ? { users: 1, listings: 1, bookings: 0, commission: 0 } : { counts: { verification: 0, reports, plans: null }, topic: "t" },
+  }));
+  await start(page, "/admin");
+  const link = page.getByRole("link", { name: /^Reports/ });
+  await expect(link).toContainText("1");
+  await expect(page.getByRole("link", { name: /^Verification/ })).toHaveText("Verification");
+  reports = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("jengo-admin")));
+  await expect(link).toContainText("2");
+  await expect(page.locator(".undo-toast")).toContainText(/New report|Ripoti mpya/);
+  if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
+  await page.locator(".undo-toast a").click();
+  await expect(page).toHaveURL(/\/admin\/reports$/);
+});
+
 test("someone who is not an admin is sent away", async ({ page }) => {
   await mock(page, false);
   await page.goto("/admin/reports");

@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 import app.fit as fit
 import app.main as main
-from app import reports, security, trust
+from app import admin_inbox, reports, security, trust
+from app.plans import store as plan_store
 from scripts import manage_admin
 
 
@@ -53,10 +54,13 @@ class ReportsTest(unittest.TestCase):
             "verification_audit": [],
         }
         fake = SimpleNamespace(table=lambda name: Query(self.t[name]))
-        for module in (security, trust, reports, main, fit):
+        for module in (security, trust, reports, main, fit, admin_inbox):
             p = patch.object(module, "db", lambda: fake)
             p.start()
             self.addCleanup(p.stop)
+        sent = patch.object(admin_inbox.mqtt_bus, "publish")  # tests never reach the broker
+        self.publish = sent.start()
+        self.addCleanup(sent.stop)
         self.uid = "boss"
         main.app.dependency_overrides[security.current_user] = lambda: SimpleNamespace(id=self.uid, user_metadata={})
         self.addCleanup(main.app.dependency_overrides.clear)
@@ -137,6 +141,48 @@ class ReportsTest(unittest.TestCase):
         self.assertIsNone(self.http.get("/admin/reports").json()["items"][0]["target"])
         self.assertEqual(self.resolve("suspend", "profile", "hayupo").status_code, 404)
         self.assertEqual(self.resolve("dismiss", "profile", "hayupo").status_code, 200)
+
+
+    def test_inbox_counts_work_and_is_for_admins(self):
+        for table in ("designer_registrations", "plan_orders", "plan_files", "plan_request_files"):
+            self.t[table] = []
+        self.t["plan_reports"] = [{"id": "p1", "status": "open"}, {"id": "p2", "status": "resolved"}]
+        self.t["verification_requests"] = [{"id": "v1", "status": "pending"}, {"id": "v2", "status": "approved"}]
+        self.report("u0")
+        self.report("u1")
+        with patch("app.plans.config.plans_enabled", return_value=True):
+            body = self.http.get("/admin/inbox").json()
+        self.assertEqual(body["counts"], {"verification": 1, "reports": 1, "plans": 1})
+        self.uid = "u1"
+        refused = self.http.get("/admin/inbox")
+        self.assertEqual(refused.status_code, 403)
+        self.assertNotIn("topic", refused.text)
+
+    def test_an_unreadable_queue_is_unknown_not_zero(self):
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            self.assertIsNone(self.http.get("/admin/inbox").json()["counts"]["verification"])
+
+    def test_signal_says_nothing_about_people(self):
+        self.report("u0")
+        self.publish.assert_called_once_with(admin_inbox.topic(), {"type": "admin"})
+        self.assertNotIn("boss", admin_inbox.topic())
+        self.resolve("dismiss")
+        self.assertEqual(self.publish.call_count, 2)
+
+    def test_a_broken_signal_does_not_break_the_report(self):
+        self.publish.side_effect = RuntimeError("down")
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            self.report("u0")
+
+    def test_plans_store_signals_admin_work_only(self):
+        self.t.update(plan_reports=[], plan_saves=[], plan_orders=[{"id": "o1", "status": "granted"}])
+        live = plan_store.SupabaseStore()
+        live.insert("plan_saves", {"plan_id": "p"})
+        live.transition("plan_orders", "o1", {"granted"}, {"status": "completed"})
+        self.publish.assert_not_called()
+        live.insert("plan_reports", {"reason": "scam"})
+        live.transition("plan_orders", "o1", {"completed"}, {"status": "disputed"})
+        self.assertEqual(self.publish.call_count, 2)
 
 
 class CreateAdminTest(unittest.TestCase):

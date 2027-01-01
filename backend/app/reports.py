@@ -11,6 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from app import admin_inbox
 from app.security import account_status, db, profile_of, profile_role, profiles_by_ids
 from app.trust import _admin, _audit, _iso
 
@@ -143,4 +144,5 @@ def resolve_report(body: ResolveIn, user=Depends(_admin)):
         {"status": "resolved", "resolution": action, "resolution_note": note[:500], "resolved_by": user.id, "resolved_at": _iso()}
     ).in_("id", [row["id"] for row in found]).execute()
     _audit(owner.get("id"), f"report_{action}", None, actor=user.id, note=f"{kind} {ident}: {note}")
+    admin_inbox.ping()
     return {"ok": True, "closed": len(found)}

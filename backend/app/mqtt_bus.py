@@ -49,6 +49,10 @@ def notify_listing(listing_id: str, payload: dict):
         _publish(listing_topic(str(listing_id)), payload)
 
 
+def publish(topic: str, payload: dict):
+    _publish(topic, payload)
+
+
 def _get_client():
     global _client
     try:

@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { WaitingBadge } from "@/components/AdminAlerts";
+import { totalWaiting, useAdminCounts } from "@/lib/adminInbox";
 import { refreshAuth } from "@/lib/api";
 
 export default function AdminLink() {
   const [show, setShow] = useState(false);
+  const waiting = totalWaiting(useAdminCounts());
 
   useEffect(() => {
     let stop = false;
@@ -25,6 +28,7 @@ export default function AdminLink() {
   return (
     <Link href="/admin" className="text-[12px] font-semibold" style={{ color: "var(--mocha)" }}>
       Admin
+      <WaitingBadge n={waiting} />
     </Link>
   );
 }

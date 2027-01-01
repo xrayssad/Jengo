@@ -9,9 +9,9 @@ import { useT } from "@/lib/i18n";
 
 type Ping = { type?: string; thread_key?: string; id?: string; listing_id?: string; reel_id?: string; likes_count?: number };
 type Unwatch = () => void;
-type Ctx = { unread: boolean; clear: () => void; watchListing: (id: string) => Unwatch };
+type Ctx = { unread: boolean; clear: () => void; watchListing: (id: string) => Unwatch; watchTopic: (topic: string) => Unwatch };
 
-const InboxCtx = createContext<Ctx>({ unread: false, clear: () => {}, watchListing: () => () => {} });
+const InboxCtx = createContext<Ctx>({ unread: false, clear: () => {}, watchListing: () => () => {}, watchTopic: () => () => {} });
 
 function unreadKey() {
   const uid = getAuthUser()?.user_id || "";
@@ -82,6 +82,7 @@ export default function MqttInbox({ children }: { children: React.ReactNode }) {
   const clientRef = useRef<MqttClient | null>(null);
   const prefixRef = useRef("");
   const watched = useRef(new Map<string, number>());
+  const topics = useRef(new Set<string>());
 
   const markUnread = useCallback(() => {
     setUnread(true);
@@ -115,6 +116,16 @@ export default function MqttInbox({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  /** One watcher per topic. The topic is remembered, so a reconnect subscribes again. */
+  const watchTopic = useCallback((topic: string) => {
+    topics.current.add(topic);
+    clientRef.current?.subscribe(topic);
+    return () => {
+      topics.current.delete(topic);
+      clientRef.current?.unsubscribe(topic);
+    };
+  }, []);
+
   const [userId, setUserId] = useState("");
 
   useEffect(() => {
@@ -140,6 +151,10 @@ export default function MqttInbox({ children }: { children: React.ReactNode }) {
     let poll: number | undefined;
 
     const onPing = (ping: Ping) => {
+      if (ping.type === "admin") {
+        window.dispatchEvent(new Event("jengo-admin"));
+        return;
+      }
       if (ping.type === "like") {
         window.dispatchEvent(new CustomEvent("jengo-like", { detail: ping }));
         return;
@@ -192,6 +207,7 @@ export default function MqttInbox({ children }: { children: React.ReactNode }) {
           window.__jengoMqtt = true;
           if (session.topic) next.subscribe(session.topic);
           for (const id of watched.current.keys()) subscribeListing(id);
+          for (const topic of topics.current) next.subscribe(topic);
         });
         next.on("close", () => {
           window.__jengoMqtt = false;
@@ -238,7 +254,7 @@ export default function MqttInbox({ children }: { children: React.ReactNode }) {
     };
   }, [markUnread, userId]);
 
-  return <InboxCtx.Provider value={{ unread, clear, watchListing }}>{children}</InboxCtx.Provider>;
+  return <InboxCtx.Provider value={{ unread, clear, watchListing, watchTopic }}>{children}</InboxCtx.Provider>;
 }
 
 declare global {

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AuthGate from "@/components/AuthGate";
+import { NotifyButton, WaitingBadge } from "@/components/AdminAlerts";
+import { useAdminCounts } from "@/lib/adminInbox";
 import { PLANS_ENABLED } from "@/lib/productFlags";
 import {
   catLabel,
@@ -54,6 +56,7 @@ function deskError(err: unknown) {
 }
 
 function AdminDesk() {
+  const waiting = useAdminCounts();
   const [tab, setTab] = useState<Tab>("muhtasari");
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -149,13 +152,16 @@ function AdminDesk() {
           <div className="flex flex-wrap justify-end items-center gap-x-4 gap-y-1 pb-0.5">
             <Link href="/admin/verification" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
               Verification
+              <WaitingBadge n={waiting?.verification} />
             </Link>
             <Link href="/admin/reports" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
               Reports
+              <WaitingBadge n={waiting?.reports} />
             </Link>
             {PLANS_ENABLED ? (
               <Link href="/admin/plans" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
                 Plans
+                <WaitingBadge n={waiting?.plans} />
               </Link>
             ) : null}
             <Link href="/home" className="text-sm font-semibold" style={{ color: "var(--mocha)" }}>
@@ -189,6 +195,7 @@ function AdminDesk() {
 
           {!loading && tab === "muhtasari" && (
             <div>
+              <div className="mb-4 empty:hidden"><NotifyButton /></div>
               <h1 className="font-semibold text-3xl mb-1">Market status</h1>
               <p className="text-sm mb-6" style={{ color: "var(--muted)" }}>
                 These numbers come from verified accounts, all listings, requests, and commission recorded after move-in.

@@ -14,6 +14,7 @@ import PerfDebug from "./PerfDebug";
 import { InstallProvider } from "./InstallUI";
 import MqttInbox from "./MqttInbox";
 import Splash from "./Splash";
+import AdminAlerts from "./AdminAlerts";
 import VerificationNotice from "./VerificationNotice";
 
 function skipUsernameGate(path: string) {
@@ -145,6 +146,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <PerfDebug />
         <Splash />
         <VerificationNotice />
+        <AdminAlerts />
         {children}
         {(show || holdSpace || path.startsWith("/tangazo/")) && !fullBleed(path) ? <div aria-hidden className="nav-spacer" /> : null}
         <BottomNav hidden={!show} />
