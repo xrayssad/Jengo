@@ -104,7 +104,7 @@ export default function DetailsClient({ id: routeId, overlay = false }: { id: st
   const debugViews = process.env.NODE_ENV !== "production" && params.get("debugViews") === "1";
   const [viewDebug, setViewDebug] = useState("");
   const t = useT();
-  const vtName = from === "hero" || from === "rail" ? `listing-${from}-${id}` : `listing-${id}`;
+  const vtName = from === "hero" || from === "rail" || from === "trend" ? `listing-${from}-${id}` : `listing-${id}`;
   const [item, setItem] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

@@ -133,7 +133,7 @@ export function readFrozen(): FrozenList | null {
 }
 
 export function listingHref(id: string, source: string) {
-  if (source === "hero" || source === "rail") return `/tangazo/${id}?from=${source}`;
+  if (source === "hero" || source === "rail" || source === "trend") return `/tangazo/${id}?from=${source}`;
   return `/tangazo/${id}`;
 }
 

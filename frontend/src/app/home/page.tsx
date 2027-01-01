@@ -5,6 +5,7 @@ import Link from "next/link";
 import FreshRail from "@/components/FreshRail";
 import HeroCarousel from "@/components/HeroCarousel";
 import PromoBanner from "@/components/PromoBanner";
+import TrendingRail from "@/components/TrendingRail";
 import { Bell, ChevronDown, MapPin, X } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
 import JengoLogo from "@/components/JengoLogo";
@@ -385,6 +386,7 @@ export default function HomePage() {
                     compact={scoped}
                     title={scoped ? t("home.featuredIn", { place: where }) : undefined}
                   />
+                  <TrendingRail within={scoped ? list : undefined} title={scoped ? t("trending.in", { place: where }) : undefined} />
                   <FreshRail
                     items={list}
                     version={version}

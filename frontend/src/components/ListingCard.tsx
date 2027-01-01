@@ -51,7 +51,7 @@ export default function ListingCard({
   priority?: boolean;
   delay?: number;
   layout?: ViewMode;
-  frame?: "feed" | "hero" | "rail";
+  frame?: "feed" | "hero" | "rail" | "trend";
   preview?: boolean;
   listIds?: string[];
   highlight?: boolean;
@@ -86,7 +86,8 @@ export default function ListingCard({
   const stay = item.category === "apartment_airbnb";
   const plot = canonicalCategory(item.category) === "plots";
   const ratio: [number, number] = frame === "hero" ? [3, 4] : stay && !grid ? [4, 3] : [4, 5];
-  const blankVariant = frame === "rail" ? "rail" : grid ? "grid" : "large";
+  const rail = frame === "rail" || frame === "trend";
+  const blankVariant = rail ? "rail" : grid ? "grid" : "large";
   const href = frame === "feed" ? `/tangazo/${item.id}` : `/tangazo/${item.id}?from=${frame}`;
   const openListing = () => {
     if (preview) return;
@@ -114,7 +115,7 @@ export default function ListingCard({
     fit.costs_confirmed ? "costs" : "",
   ].filter((key): key is "direct" | "free" | "costs" => Boolean(key)).slice(0, 2);
   const meta = [place, chip, views != null ? t("views", { n: formatViews(views) }) : ""].filter(Boolean).join(" · ");
-  const money = frame === "rail" || frame === "hero" ? formatPriceCompact(item.price) : formatPrice(item.price);
+  const money = rail || frame === "hero" ? formatPriceCompact(item.price) : formatPrice(item.price);
   const photo = (
     <div className="market-tile-media">
       <Link href={href} scroll={false} transitionTypes={["nav-forward"]} className="immerse-hit" aria-label={item.title} onClick={openListing}>
@@ -155,7 +156,7 @@ export default function ListingCard({
         defer ? "is-cv" : "",
         grid ? "is-grid" : "is-large",
         stay && frame === "feed" && !grid ? "is-stay" : "",
-        frame === "rail" ? "is-rail" : "",
+        rail ? "is-rail" : "",
         enter ? "card-enter" : "",
         highlight || pulsed ? "is-return" : "",
       ].filter(Boolean).join(" ")}
@@ -174,15 +175,16 @@ export default function ListingCard({
         <div className="card-copy" onClick={tapCopy}>
           <p className="card-price">
             <span>TSh {money}</span>
-            {frame !== "rail" && dealOf(item) === "sale" && canonicalCategory(item.category) === "rooms-houses" ? <span className="card-rate">{t("deal.saleTag")}</span> : null}
-            {frame !== "rail" && shownRate && !(dealOf(item) === "sale" && canonicalCategory(item.category) === "rooms-houses") ? <span className="card-rate">{shownRate}</span> : null}
+            {!rail && dealOf(item) === "sale" && canonicalCategory(item.category) === "rooms-houses" ? <span className="card-rate">{t("deal.saleTag")}</span> : null}
+            {!rail && shownRate && !(dealOf(item) === "sale" && canonicalCategory(item.category) === "rooms-houses") ? <span className="card-rate">{shownRate}</span> : null}
           </p>
           <p className="card-title">
             <span>{item.title}</span>
             {verified ? <VerifiedBadge size="sm" type={kindVerified} /> : null}
           </p>
-          {frame !== "rail" && meta ? <p className="card-meta">{meta}</p> : null}
-          {frame !== "rail" && marks.length ? (
+          {frame === "trend" && item.viewers_7d ? <p className="card-meta">{t("trending.people", { n: item.viewers_7d })}</p> : null}
+          {!rail && meta ? <p className="card-meta">{meta}</p> : null}
+          {!rail && marks.length ? (
             <div className="card-badges">
               {marks.map((key) => (
                 <button key={key} type="button" className="micro-badge" aria-label={t(key === "direct" ? "fit.direct" : key === "free" ? "fit.free" : "fit.costs")} onClick={() => setBadge(key)}>

@@ -37,6 +37,8 @@ export type Listing = {
   views_count?: number | null;
   view_count?: number | null;
   views_7d?: number | null;
+  /** Different people in the last seven days; only on trending listings. */
+  viewers_7d?: number | null;
   bedrooms?: number | null;
   beds?: number | null;
   rooms?: number | null;
@@ -786,6 +788,20 @@ export async function fetchListings(params?: ListingQuery): Promise<{ items: Lis
   });
   feedFlight.set(key, job);
   return job;
+}
+
+let trendingMem: Listing[] = [];
+
+/** The last answer, so coming back to Home does not move the feed down. */
+export function peekTrending() {
+  return trendingMem;
+}
+
+export async function fetchTrending(): Promise<Listing[]> {
+  const data = await request<{ items?: Listing[] }>("/listings/trending");
+  trendingMem = data.items || [];
+  rememberListings(trendingMem);
+  return trendingMem;
 }
 
 const HOME_LISTINGS_KEY = "jengo_home_listings";

@@ -307,6 +307,7 @@ def build_app(port: int):
         ("/auth/preferences", prefs_get, ["GET"]),
         ("/auth/preferences", prefs_put, ["PUT"]),
         ("/listings", empty_list, ["GET"]),
+        ("/listings/trending", empty_items, ["GET"]),
         ("/inbox", empty_items, ["GET"]),
         ("/jobs", empty_items, ["GET"]),
         ("/reels", empty_items, ["GET"]),

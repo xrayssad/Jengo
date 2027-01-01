@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Uploa
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app import admin_inbox, cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, reports, social, trust
+from app import admin_inbox, cloudinary_media, fit, jobs, mqtt_bus, phone_auth, places, posts, reels, reports, social, trending, trust
 from app.plans import api as plans_api
 from app.plans import orders as plans_orders
 from app.plans import reviews as plans_reviews
@@ -1347,6 +1347,12 @@ def list_listings(
     if deal in {"rent", "sale", "lease"}:
         items = [item for item in items if str((item.get("fit") or {}).get("listing_type") or "") == deal]
     return {"items": items}
+
+
+# Before /listings/{listing_id}, which would take "trending" for an id.
+@app.get("/listings/trending")
+def trending_listings(limit: int = Query(8, ge=1, le=20)):
+    return {"items": trending.trending(limit)}
 
 
 @app.get("/listings/{listing_id}")
