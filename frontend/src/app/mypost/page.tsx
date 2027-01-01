@@ -10,7 +10,7 @@ import PosterName from "@/components/PosterName";
 import { ListingFeedSkeleton } from "@/components/Skeletons";
 import { deleteMyListing, fetchMyPosts, setMyListingStatus, type Job, type Listing, type Reel } from "@/lib/api";
 import SwipeRow from "@/components/SwipeRow";
-import { photoMinimum } from "@/lib/categories.config";
+import { canMovePin, photoMinimum } from "@/lib/categories.config";
 import { useT } from "@/lib/i18n";
 import RamaniLinkCard from "@/components/plans/RamaniLinkCard";
 import { POST_ENTRY } from "@/lib/plans/copy";
@@ -263,6 +263,9 @@ export default function Page() {
                         <ListingCard item={item} eager={i < 2} delay={i < 8 ? i * 50 : -1} defer={i >= 6} />
                         {photoLess(item) ? (
                           <Link href="/weka-tangazo" className="photo-nudge">{t("photo.nudge")}</Link>
+                        ) : null}
+                        {item.lat == null && canMovePin(item.category) ? (
+                          <Link href={`/mypost/pin?id=${item.id}`} className="photo-nudge">{t("pin.add")}</Link>
                         ) : null}
                         {health(item, t).map((tip) => <p key={tip} className="fit-note">{tip}</p>)}
                       </div>

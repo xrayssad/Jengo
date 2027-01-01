@@ -11,6 +11,10 @@ export type FilterKey =
   | "self"
   | "power"
   | "wifi"
+  | "near_airport"
+  | "near_port"
+  | "near_town"
+  | "near_gov"
   | "room"
   | "whole"
   | "sale"
@@ -101,7 +105,7 @@ export const CATEGORIES: Record<CategoryId, CategoryConfig> = {
       en: "Read the total before you request. Pay only after the host confirms.",
       sw: "Soma jumla kabla hujaomba. Lipa baada ya mwenyeji kuthibitisha.",
     },
-    filters: ["direct", "costs", "power", "wifi"],
+    filters: ["near_airport", "near_port", "near_town", "near_gov", "direct", "costs", "power", "wifi"],
   },
   store_godown: {
     id: "store_godown",
@@ -244,6 +248,11 @@ export function canonicalCategory(id?: string | null): string {
   if (!key) return "";
   if (key in CATEGORIES) return key;
   return LEGACY_CATEGORY[key] || "";
+}
+
+/** A plot keeps the pin it was posted with; the server refuses to move it. */
+export function canMovePin(category?: string | null) {
+  return canonicalCategory(category) !== "plots";
 }
 
 export function categoryConfig(id?: string | null): CategoryConfig | null {

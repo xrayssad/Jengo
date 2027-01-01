@@ -113,6 +113,12 @@ export function publicMapIsApproximate(category: string, showExact: boolean, isO
   return key === "rooms-houses" || key === "apartment_airbnb" || key === "chumba_nyumba" || key === "nyumba" || key === "house" || key === "houses";
 }
 
+/** Opens an area without a marker, so a blurred point is never mistaken for the door. */
+export function areaMapUrl(lat: number, lng: number) {
+  const at = approximateCenter(lat, lng);
+  return `https://www.google.com/maps/@?api=1&map_action=map&center=${at.lat},${at.lng}&zoom=15`;
+}
+
 function clean(value?: string) {
   const text = String(value || "").trim();
   if (!text || /^(tanzania|tz)$/i.test(text)) return "";

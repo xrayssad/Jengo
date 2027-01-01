@@ -15,6 +15,7 @@ import PlotFields from "@/components/PlotFields";
 import { usePrefersReducedMotion } from "@/lib/motion";
 import AuthGate from "@/components/AuthGate";
 import ListingCard from "@/components/ListingCard";
+import NearbyServices from "@/components/NearbyServices";
 import PlacePicker, { type PlaceValue } from "@/components/PlacePicker";
 import { bannedLocation, coordLabel, needsLandmark, resolvingLocation, reverseGeocode, roundCoord } from "@/lib/geo";
 import ScreenHeader from "@/components/ScreenHeader";
@@ -1295,6 +1296,11 @@ export default function WekaTangazoPage() {
                   {tried && place.location.trim().length < 2 ? <span className="wizard-error">Add a street or area.</span> : null}
                   {category === "plots" && tried && (place.lat == null || place.lng == null) ? <span className="wizard-error">{t("plot.pinRequired")}</span> : null}
                 </div>
+                {category === "apartment_airbnb" ? (
+                  place.lat != null && place.lng != null
+                    ? <NearbyServices lat={place.lat} lng={place.lng} approximate={!showExact} />
+                    : <p className="wizard-tip">{t("nearby.pinTip")}</p>
+                ) : null}
                 {category === "plots" ? (
                   <PlotFields
                     part="site"

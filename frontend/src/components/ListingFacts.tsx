@@ -5,6 +5,7 @@ import { MapPin } from "lucide-react";
 import { decideStay, decideViewing, formatPrice, getAuthUser, listStays, listViewings, needsLogin, quoteStayApi, redirectToLogin, requestStay, requestStorage, requestViewing, reviewEligibility, setAvailability, writeReview, type Listing } from "@/lib/api";
 import { canonicalCategory } from "@/lib/categories.config";
 import { categoryConfig } from "@/lib/categories.config";
+import { areaMapUrl, publicMapIsApproximate } from "@/lib/geo";
 import { useT } from "@/lib/i18n";
 import { haptic } from "@/lib/motion";
 import { quoteStay, readFit, type Quote } from "@/lib/pricing";
@@ -64,7 +65,9 @@ export default function ListingFacts({ item }: { item: Listing }) {
   const role = fit.poster_role;
   const wa = fit.whatsapp || "";
   const map = item.lat != null && item.lng != null
-    ? `https://www.google.com/maps?q=${item.lat},${item.lng}`
+    ? publicMapIsApproximate(canonicalCategory(item.category), Boolean(fit.show_exact), mine)
+      ? areaMapUrl(item.lat, item.lng)
+      : `https://www.google.com/maps?q=${item.lat},${item.lng}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([item.location, item.city].filter(Boolean).join(", "))}`;
   const message = shareText(item);
 

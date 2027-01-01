@@ -185,7 +185,7 @@ def mine(user, listing_ids: list[str] | None = None, reel_ids: list[str] | None 
         .execute()
     )
     return {
-        "listings": decorate_listings(listings_res.data or []),
+        "listings": decorate_listings(listings_res.data or [], reveal_pin=True),
         "reels": reels_mod.list_reels(80, mine_id=user.id),
         "jobs": _jobs_mine(user.id),
         "skipped": claimed.get("skipped") or [],

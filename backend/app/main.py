@@ -27,6 +27,7 @@ from app.security import (
     badge_public,
     current_user,
     db,
+    BLURRED,
     decorate_listing,
     decorate_listings,
     is_admin,
@@ -81,6 +82,14 @@ _BANNED_PLACE = re.compile(
 )
 _RESOLVING_PLACE = re.compile(r"^(inatafuta jina la eneo|finding the place name)\.{0,3}$", re.IGNORECASE)
 _COORD_PLACE = re.compile(r"^(eneo lililochaguliwa|selected place)\b", re.IGNORECASE)
+
+
+class PinIn(BaseModel):
+    """Inside Tanzania; the same box as TZ_BOX in the frontend. This also refuses NaN."""
+
+    lat: float = Field(ge=-11.8, le=-0.9)
+    lng: float = Field(ge=29.3, le=40.5)
+    show_exact: bool | None = None
 
 
 class ListingIn(BaseModel):
@@ -1189,7 +1198,7 @@ def admin_users(user=Depends(current_user)):
 def admin_listings(user=Depends(current_user)):
     require_admin(user)
     res = db().table("listings").select("*").order("created_at", desc=True).limit(200).execute()
-    return {"items": decorate_listings(res.data or [], reveal_plot=True)}
+    return {"items": decorate_listings(res.data or [], reveal_plot=True, reveal_pin=True)}
 
 
 @app.get("/admin/bookings")
@@ -1228,7 +1237,7 @@ def admin_documents_checked(listing_id: str, body: DocumentsCheckedIn, user=Depe
     res = db().table("listings").update({"attributes": fit}).eq("id", listing_id).execute()
     saved = (res.data or [row])[0]
     saved["attributes"] = fit
-    return decorate_listing(saved, reveal_plot=True)
+    return decorate_listing(saved, reveal_plot=True, reveal_pin=True)
 
 
 @app.patch("/admin/listings/{listing_id}")
@@ -1242,7 +1251,7 @@ def admin_set_listing(listing_id: str, body: ListingStatusIn, user=Depends(curre
     rows = res.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Listing not found")
-    return decorate_listing(rows[0])
+    return decorate_listing(rows[0], reveal_pin=True)
 
 
 @app.patch("/admin/users/{user_id}")
@@ -1327,7 +1336,7 @@ def list_listings(
             cap = max(cap, 100)
     column = "likes_count" if sort == "likes" else "created_at"
     res = query.order(column, desc=True).limit(cap).execute()
-    items = decorate_listings(res.data or [])
+    items = decorate_listings(res.data or [], reveal_pin=mine)
     if not mine:
         items = [item for item in items if not is_stale(item)]
     if mine:
@@ -1352,7 +1361,8 @@ def get_listing(request: Request, listing_id: str):
             user = None
     if not _can_see_listing(item, user):
         raise HTTPException(status_code=404, detail="Listing not found")
-    out = decorate_listing(item, reveal_plot=user is not None)
+    trusted = user is not None and (str(item.get("owner_id") or "") == str(user.id) or is_admin(user.id))
+    out = decorate_listing(item, reveal_plot=user is not None, reveal_pin=trusted)
     social.attach_comment_counts([out])
     if user is not None and str(item.get("owner_id") or "") == str(user.id):
         try:
@@ -1454,7 +1464,7 @@ def create_listing(body: ListingIn, user=Depends(current_user)):
     res = _save_row("listings", extras, row)
     if not res.data:
         raise HTTPException(status_code=400, detail="Could not save")
-    return decorate_listing(res.data[0])
+    return decorate_listing(res.data[0], reveal_pin=True)
 
 
 @app.patch("/listings/{listing_id}")
@@ -1466,7 +1476,7 @@ def set_listing_status(listing_id: str, body: ListingStatusIn, user=Depends(curr
     rows = res.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Listing not found")
-    return decorate_listing(rows[0])
+    return decorate_listing(rows[0], reveal_pin=True)
 
 
 def _owned_listing(listing_id: str, user):
@@ -1488,7 +1498,34 @@ def owner_set_listing_status(listing_id: str, body: ListingStatusIn, user=Depend
     rows = res.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Listing not found")
-    return decorate_listing(rows[0])
+    return decorate_listing(rows[0], reveal_pin=True)
+
+
+@app.patch("/listings/{listing_id}/pin")
+def owner_set_listing_pin(listing_id: str, body: PinIn, user=Depends(current_user)):
+    """Add or move the map pin of a published listing."""
+    from app.categories import PLOTS, canonical_category
+
+    row = _listing(listing_id)
+    if str(row.get("owner_id") or "") != str(user.id):
+        raise HTTPException(status_code=403, detail="Only the owner can change this listing")
+    reports.refuse_if_held(row)
+    category = canonical_category(str(row.get("category") or ""))
+    if category == PLOTS:
+        # A plot is sold by its exact place, and staff may have checked its papers there.
+        raise HTTPException(status_code=400, detail="The pin of a plot cannot be changed. Post it again.")
+    lat, lng = round(body.lat, 6), round(body.lng, 6)
+    fit = dict(row.get("attributes") or {})
+    fit.update(lat=lat, lng=lng, location_source="pin")
+    if body.show_exact is not None and category in BLURRED:
+        fit["show_exact"] = body.show_exact
+    patch = {"attributes": fit}
+    if "lat" in row and "lng" in row:
+        patch.update(lat=lat, lng=lng)
+    res = db().table("listings").update(patch).eq("id", listing_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return decorate_listing(res.data[0], reveal_pin=True)
 
 
 @app.delete("/listings/{listing_id}")

@@ -817,6 +817,12 @@ export async function setMyListingStatus(id: string, status: "active" | "hidden"
   return request<Listing>(`/listings/${id}/mine`, { method: "PATCH", body: JSON.stringify({ status }) });
 }
 
+export async function setMyListingPin(id: string, pin: { lat: number; lng: number; show_exact?: boolean }) {
+  const saved = await request<Listing>(`/listings/${id}/pin`, { method: "PATCH", body: JSON.stringify(pin) });
+  if (saved?.id) listingMem.set(saved.id, saved);
+  return saved;
+}
+
 export async function deleteMyListing(id: string) {
   return request<{ ok: boolean }>(`/listings/${id}`, { method: "DELETE" });
 }

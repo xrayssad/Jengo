@@ -5050,6 +5050,48 @@ html[data-lite="1"] .wizard-pane {
   margin-top: 8px;
 }
 
+.nearby {
+  margin-top: 16px;
+}
+
+.nearby ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nearby a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(var(--caramel-rgb), 0.28);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.nearby a > svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.nearby a > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.nearby small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nearby b {
+  flex: none;
+  font-weight: 650;
+}
+
 .fit-line,
 .fit-compact {
   display: flex;

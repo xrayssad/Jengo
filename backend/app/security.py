@@ -234,7 +234,28 @@ def _owner_fields(profile: dict | None) -> dict:
     }
 
 
-def decorate_listing(row: dict | None, owner: dict | None = None, *, lookup_owner: bool = True, reveal_plot: bool = False) -> dict | None:
+PIN_STEP = 0.003  # about 330 m; the same grid as approximateCenter in frontend/src/lib/geo.ts
+BLURRED = {"rooms-houses", "apartment_airbnb"}
+_COORDS_IN_TEXT = re.compile(r"\s*\(-?\d+\.\d+,\s*-?\d+\.\d+\)")
+
+
+def _hide_exact_pin(item: dict, raw_fit: dict, fit: dict) -> None:
+    """Homes and stays show an area, unless the owner chose to show the exact place."""
+    if item.get("category") not in BLURRED or raw_fit.get("show_exact") is True:
+        return
+    for key in ("lat", "lng"):
+        try:
+            item[key] = round(round(float(item[key]) / PIN_STEP) * PIN_STEP, 6)
+        except (KeyError, TypeError, ValueError):
+            item.pop(key, None)
+    if item.get("location"):
+        item["location"] = _COORDS_IN_TEXT.sub("", str(item["location"]))
+    if fit.get("location_text"):
+        fit["location_text"] = _COORDS_IN_TEXT.sub("", str(fit["location_text"]))
+
+
+def decorate_listing(row: dict | None, owner: dict | None = None, *, lookup_owner: bool = True, reveal_plot: bool = False, reveal_pin: bool = False) -> dict | None:
+    """Private places are hidden unless asked for: pass reveal_pin only for the owner or an admin."""
     if not row:
         return row
     item = dict(row)
@@ -286,6 +307,11 @@ def decorate_listing(row: dict | None, owner: dict | None = None, *, lookup_owne
     if not reveal_plot:
         fit.pop("plot_number", None)
         fit.pop("block_number", None)
+    if not reveal_pin:
+        _hide_exact_pin(item, raw_fit, fit)
+    if isinstance(item.get("attributes"), dict):
+        # The stored copy repeats the pin and plot numbers. Callers read the cleaned lat, lng and fit.
+        item["attributes"] = {k: v for k, v in item["attributes"].items() if k not in {"lat", "lng", "plot_number", "block_number", "location_text"}}
     if confirmed:
         fit["last_confirmed_at"] = str(confirmed)
     item["fit"] = fit
@@ -293,7 +319,7 @@ def decorate_listing(row: dict | None, owner: dict | None = None, *, lookup_owne
     return item
 
 
-def decorate_listings(rows: list | None, *, reveal_plot: bool = False) -> list:
+def decorate_listings(rows: list | None, *, reveal_plot: bool = False, reveal_pin: bool = False) -> list:
     items = [row for row in (rows or []) if row]
     ids: list[str] = []
     seen: set[str] = set()
@@ -306,7 +332,7 @@ def decorate_listings(rows: list | None, *, reveal_plot: bool = False) -> list:
     if ids:
         owners = profiles_by_ids(ids)
     return [
-        decorate_listing(row, owners.get(str(row.get("owner_id") or "")), lookup_owner=False, reveal_plot=reveal_plot)
+        decorate_listing(row, owners.get(str(row.get("owner_id") or "")), lookup_owner=False, reveal_plot=reveal_plot, reveal_pin=reveal_pin)
         for row in items
     ]
 

@@ -24,6 +24,7 @@ import {
   isSortKey,
   bedCount,
   nearListings,
+  pointOf,
   pushRecentRegion,
   readBrowse,
   readView,
@@ -41,6 +42,7 @@ import {
 import { CATEGORIES, canonicalCategory, categoryConfig, dealOf, tileCopy } from "@/lib/categories.config";
 import { homeMode } from "@/lib/homeMode";
 import { rankListings, stickOrder } from "@/lib/productSearch";
+import { isNear, type ServiceKind } from "@/lib/landmarks";
 import { readFit } from "@/lib/pricing";
 import { pricePerM2Of, sizeM2Of } from "@/lib/plots";
 import { VERIFIED_FIRST_SORT } from "@/lib/productFlags";
@@ -60,6 +62,10 @@ function amountOf(value: string) {
 function fitOn(item: Listing, key: string) {
   const fit = readFit(item);
   const type = fit.property_type || fit.room_type || "";
+  if (key.startsWith("near_")) {
+    const point = pointOf(item);
+    return Boolean(point && isNear(point, key.slice(5) as ServiceKind));
+  }
   if (key === "direct") return Boolean(fit.direct_owner);
   if (key === "free_viewing") return Boolean(fit.free_viewing);
   if (key === "costs") return Boolean(fit.costs_confirmed);
@@ -150,6 +156,11 @@ export default function ListingBrowse({
   const [quick, setQuick] = useState<"" | "near" | "verified" | "free" | "beds">("");
   const fitConfig = categoryConfig(category);
   const plots = canonicalCategory(category) === "plots";
+  // A distance filter needs pinned listings; without any it would only ever empty the list.
+  const fitKeys = useMemo(
+    () => (fitConfig?.filters || []).filter((key) => !key.startsWith("near_") || fitFilters.includes(key) || items.some((item) => canonicalCategory(item.category) === fitConfig?.id && fitOn(item, key))),
+    [fitConfig, fitFilters, items],
+  );
   const seenCategory = useRef(category);
   const [locating, setLocating] = useState(false);
   const [nearAccuracy, setNearAccuracy] = useState<number | null>(null);
@@ -848,9 +859,9 @@ export default function ListingBrowse({
       {region === "near" && nearAccuracy != null && nearAccuracy > 100 ? (
         <p className="near-note">{nearAccuracy > 1000 ? t("geo.coarse") : t("geo.nearPoor", { n: Math.round(nearAccuracy) })}</p>
       ) : null}
-      {fitConfig && fitConfig.filters.length ? (
+      {fitKeys.length ? (
         <div className="loc-rail no-scrollbar rail-fade" aria-label={t("sort")}>
-          {fitConfig.filters.map((key) => (
+          {fitKeys.map((key) => (
             <button
               key={key}
               type="button"
